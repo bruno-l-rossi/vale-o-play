@@ -14,15 +14,17 @@
 const fs = require("fs");
 const path = require("path");
 
-const ENDPOINT = "https://query.wikidata.org/sparql";
+// Servidor novo (QLever) primeiro; o antigo fica de reserva até sair do ar (30/06/2027).
+const ENDPOINTS = ["https://query-next.wikidata.org/sparql", "https://query.wikidata.org/sparql"];
 const PAGE = 4000;
-const UA = "ValeOPlay-gerar-mapas/1.0 (uso pessoal; https://github.com/bruno-l-rossi/vale-o-play)";
+const UA = "ValeOPlay-gerar-mapas/2.0 (browser extension; offline map builder)";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const RT_OK = /^(m|tv)\/[a-z0-9_\-]+$/;
 
 async function sparql(query) {
-  for (let attempt = 1; attempt <= 5; attempt++) {
-    const res = await fetch(`${ENDPOINT}?format=json&query=${encodeURIComponent(query)}`, {
+  for (let attempt = 1; attempt <= 6; attempt++) {
+    const endpoint = ENDPOINTS[(attempt - 1) % ENDPOINTS.length];
+    const res = await fetch(`${endpoint}?format=json&query=${encodeURIComponent(query)}`, {
       headers: { Accept: "application/sparql-results+json", "User-Agent": UA },
     });
     if (res.ok) return (await res.json()).results.bindings;
@@ -37,21 +39,31 @@ async function sparql(query) {
   throw new Error("Wikidata indisponível");
 }
 
-// Todas as obras que têm a propriedade `prop` e página do RT (P1258).
+// Todas as obras que têm a propriedade `prop` e página do RT (P1258), com o
+// nome em inglês e o ano de estreia (o ano decide quanto tempo a nota fica no
+// cache: clássico 30 dias, lançamento 2).
 async function coletar(prop, nome) {
-  const out = new Map(); // valor -> { paths: Set, label }
+  const out = new Map(); // valor -> { paths: Set, label, year }
   for (let offset = 0; ; offset += PAGE) {
-    const rows = await sparql(`SELECT ?v ?rt ?label WHERE {
+    // P577 = data de lançamento; P580 = início (série costuma ter só este)
+    // nome em "en" ou, na falta, em "mul" (multilíngue, onde o Wikidata
+    // passou a guardar o nome de muitas obras famosas)
+    const rows = await sparql(`SELECT ?v ?rt (SAMPLE(COALESCE(?le, ?lm)) AS ?label) (MIN(YEAR(COALESCE(?d, ?s))) AS ?year) WHERE {
   ?i wdt:${prop} ?v ; wdt:P1258 ?rt .
-  OPTIONAL { ?i rdfs:label ?label FILTER(LANG(?label) = "en") }
-} ORDER BY ?v ?rt LIMIT ${PAGE} OFFSET ${offset}`);
+  OPTIONAL { ?i rdfs:label ?le FILTER(LANG(?le) = "en") }
+  OPTIONAL { ?i rdfs:label ?lm FILTER(LANG(?lm) = "mul") }
+  OPTIONAL { ?i wdt:P577 ?d }
+  OPTIONAL { ?i wdt:P580 ?s }
+} GROUP BY ?v ?rt ORDER BY ?v ?rt LIMIT ${PAGE} OFFSET ${offset}`);
     for (const b of rows) {
       const v = b.v.value;
       const rt = String(b.rt.value).trim().toLowerCase();
       if (!RT_OK.test(rt)) continue;
-      const cur = out.get(v) || { paths: new Set(), label: null };
+      const cur = out.get(v) || { paths: new Set(), label: null, year: null };
       cur.paths.add(rt);
       cur.label = cur.label || (b.label && b.label.value) || null;
+      const y = b.year ? parseInt(b.year.value, 10) : null;
+      if (y && (!cur.year || y < cur.year)) cur.year = y;
       out.set(v, cur);
     }
     console.log(`  ${nome}: ${out.size} títulos (offset ${offset})`);
@@ -61,7 +73,7 @@ async function coletar(prop, nome) {
   return out;
 }
 
-const entrada = (e) => [[...e.paths].join("|"), e.label, null];
+const entrada = (e) => [[...e.paths].join("|"), e.label, e.year || null];
 
 function gravar(arquivo, obj) {
   const dir = path.join(__dirname, "..", "data");

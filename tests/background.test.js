@@ -82,6 +82,39 @@ test("parseRtScores: audiência ausente/escondida não puxa nota de outro títul
   assert.equal(bg.ctx.parseRtScores(rtPage({ critics: null, audience: null })), null);
 });
 
+// Formato de nov/2026: "scorePercent": "97%" no lugar de "score": "97"; lado
+// sem nota vem sem o campo. Capturado de /m/the_godfather e /tv/the_simpsons.
+const rtPageNov26 = ({ critics, audience, props, created }) => `
+<html><head><script type="application/ld+json">{"@type":"Movie","aggregateRating":{"name":"AudienceScore","ratingValue":"76"},"dateCreated":"${created}","name":"X"}</script></head><body>
+<script id="media-hero-json" data-json="mediaHero" type="application/json">
+  {"content":{"metadataProps":${JSON.stringify(props)},"title":"X"}}
+</script>
+<script
+    id="media-scorecard-json"
+    data-json="mediaScorecard"
+    type="application/json"
+>
+  {"audienceScore":{"averageRating":"4.8","certified":false${audience == null ? "" : `,"scorePercent":"${audience}%"`},"title":"Popcornmeter"},
+   "criticsScore":{${critics == null ? "" : `"certified":true,"scorePercent":"${critics}%",`}"ratingCount":155,"title":"Tomatometer"},
+   "hideAudienceScore":false}
+</script>
+</body></html>`;
+
+test("parseRtScores lê o formato de nov/2026 (scorePercent)", () => {
+  const bg = loadBackground();
+  const s = bg.ctx.parseRtScores(rtPageNov26({ critics: 97, audience: 98, props: ["R", "1972", "2h 57m"], created: "1972-03-15" }));
+  assert.deepEqual({ ...s }, { critics: 97, audience: 98, certified: true, year: 1972 });
+});
+
+test("parseRtScores: formato de nov/2026 sem críticos não usa a nota do público no lugar", () => {
+  const bg = loadBackground();
+  const s = bg.ctx.parseRtScores(rtPageNov26({ critics: null, audience: 76, props: ["TV-PG", "Next Ep Dec 20", "44 Seasons"], created: "1989-12-17" }));
+  assert.equal(s.critics, null);
+  assert.equal(s.audience, 76);
+  assert.equal(s.year, 1989); // cabeçalho sem ano: vale a data de estreia
+  assert.equal(bg.ctx.parseRtScores(rtPageNov26({ critics: null, audience: null, props: [], created: "2017-08-18" })), null);
+});
+
 test("parseRtScores: ano de série vem do cabeçalho", () => {
   const bg = loadBackground();
   const s = bg.ctx.parseRtScores(rtPage({ critics: 100, audience: 90, props: ["TV-14", "2021 - Present", "2 Seasons"] }));
@@ -132,7 +165,7 @@ test("pickTmdb: nome exato ganha; parecido demais não passa (Marvel x Ms. Marve
 
 // chaves de título no cache (fora o mapa por código e o cache de nota por página)
 const mainKeys = (bg) =>
-  Object.keys(bg.store).filter((k) => k.startsWith("v10:") && !k.includes("#map") && !k.includes(":score:"));
+  Object.keys(bg.store).filter((k) => k.startsWith("v12:") && !k.includes("#map") && !k.includes(":score:"));
 
 function godfatherRoutes(extra = {}) {
   return {
@@ -158,8 +191,8 @@ test("plano C: índice e Wikidata fora -> busca HTML do RT -> página, sem gasta
   assert.equal(res.value.url, "https://www.rottentomatoes.com/m/the_godfather");
   assert.equal(res.value.match, "The Godfather (1972)");
   assert.equal(bg.calls.filter((u) => u.includes("omdbapi")).length, 0);
-  // TMDB (2) + Wikidata + índice + busca HTML + página
-  assert.equal(bg.calls.length, 6);
+  // TMDB (2) + Wikidata (servidor novo e o antigo) + índice + busca HTML + página
+  assert.equal(bg.calls.length, 7);
 });
 
 test("pipeline: cache em memória/disco e deduplicação de pedidos simultâneos", async () => {
@@ -254,15 +287,15 @@ test("pruneCache tira versão antiga e vencido, mantém o válido", async () => 
   Object.assign(bg.store, {
     "v6:x": { value: 1, expires: Date.now() + 1e9 },
     "v9:antigo": { value: 1, expires: Date.now() + 1e9 },
-    "v10:vencido": { value: 1, expires: Date.now() - 1, stale: Date.now() - 1 },
-    "v10:ok": { value: 1, expires: Date.now() + 1e9 },
+    "v12:vencido": { value: 1, expires: Date.now() - 1, stale: Date.now() - 1 },
+    "v12:ok": { value: 1, expires: Date.now() + 1e9 },
     "vop:stats": { days: {} },
     "vop:ovr": { x: "m/x" },
     "vop:clearedAt": 1,
     "vop:algolia": { aId: "X", sId: "y" },
   });
   await bg.run("pruneCache()");
-  assert.deepEqual(Object.keys(bg.store).sort(), ["v10:ok", "vop:algolia", "vop:clearedAt", "vop:ovr", "vop:stats"]);
+  assert.deepEqual(Object.keys(bg.store).sort(), ["v12:ok", "vop:algolia", "vop:clearedAt", "vop:ovr", "vop:stats"]);
 });
 
 // ---------------------------------------------------------------------------
@@ -296,7 +329,7 @@ function squidRoutes(extra = {}) {
   return {
     "search/multi": tmdbSearch([{ id: 93405, media_type: "tv", name: "Round 6", original_name: "오징어 게임", first_air_date: "2021-09-17", vote_count: 15000, popularity: 80 }]),
     ...tmdbTv(93405, { en: "Squid Game", orig: "오징어 게임", lang: "ko", year: 2021, imdb: "tt10919420" }),
-    "query.wikidata.org": wikidata("tv/squid_game"),
+    "wikidata.org/sparql": wikidata("tv/squid_game"),
     "algolia.net": algolia(
       hit({ title: "Squid Game: The Challenge", type: "tv", year: 2023, vanity: "squid_game_the_challenge", critics: 70, audience: 20 }),
       hit({ title: "Squid Game", type: "tv", year: 2021, vanity: "squid_game", critics: 86, audience: 67 })
@@ -323,7 +356,7 @@ test("índice sem uma das notas: a página do RT completa (caso real: Pantera Ne
     routes: {
       "search/multi": tmdbSearch([{ id: 284054, media_type: "movie", title: "Pantera Negra", original_title: "Black Panther", release_date: "2018-02-13", vote_count: 22000, popularity: 30 }]),
       ...tmdbMovie(284054, { en: "Black Panther", year: 2018, imdb: "tt1825683" }),
-      "query.wikidata.org": wikidata("m/black_panther_2018"),
+      "wikidata.org/sparql": wikidata("m/black_panther_2018"),
       "algolia.net": algolia(hit({ title: "Black Panther", year: 2018, vanity: "black_panther_2018", critics: 96 })),
       "rottentomatoes.com/m/black_panther_2018": { text: rtPage({ critics: 96, audience: 79, props: ["PG-13", "2018"] }) },
     },
@@ -389,10 +422,10 @@ test("pickAlgolia: apelido curto não casa (Monster x Monster of Florence); núm
   assert.equal(bg.ctx.pickAlgolia([gf], { type: "movie", enTitle: "Mario Puzo's Mob Saga", year: 1972 }, null), null);
 });
 
-test("Wikidata no limite de ritmo (429): tenta de novo uma vez e não marca erro temporário", async () => {
+test("Wikidata no limite de ritmo (429) no servidor novo: o antigo responde e não marca erro temporário", async () => {
   let n = 0;
   const bg = loadBackground({
-    routes: squidRoutes({ "query.wikidata.org": () => (++n === 1 ? { status: 429 } : wikidata("tv/squid_game")) }),
+    routes: squidRoutes({ "wikidata.org/sparql": () => (++n === 1 ? { status: 429 } : wikidata("tv/squid_game")) }),
   });
   const res = await bg.send({ type: "getScore", title: "Round 6" });
   assert.equal(n, 2);
@@ -402,7 +435,7 @@ test("Wikidata no limite de ritmo (429): tenta de novo uma vez e não marca erro
 });
 
 test("Wikidata fora do ar: o índice sozinho resolve", async () => {
-  const bg = loadBackground({ routes: squidRoutes({ "query.wikidata.org": new Error("offline") }) });
+  const bg = loadBackground({ routes: squidRoutes({ "wikidata.org/sparql": new Error("offline") }) });
   const res = await bg.send({ type: "getScore", title: "Round 6" });
   assert.equal(res.value.url, "https://www.rottentomatoes.com/tv/squid_game");
   assert.equal(res.value.critics, 86);
@@ -493,7 +526,7 @@ function simpsonsRoutes(page) {
   return {
     "search/multi": tmdbSearch([{ id: 456, media_type: "tv", name: "Os Simpsons", original_name: "The Simpsons", first_air_date: "1989-12-17", vote_count: 10000, popularity: 90 }]),
     ...tmdbTv(456, { en: "The Simpsons", year: 1989, imdb: "tt0096697" }),
-    "query.wikidata.org": wikidata("tv/the_simpsons"),
+    "wikidata.org/sparql": wikidata("tv/the_simpsons"),
     "algolia.net": algolia(hit({ title: "The Simpsons", type: "tv", year: 1989, vanity: "the_simpsons", audience: 76 })),
     "rottentomatoes.com/tv/the_simpsons": { text: page },
   };
@@ -535,7 +568,7 @@ function animalKingdomRoutes() {
     "3/tv/66025/watch/providers": providers(8),
     ...tmdbMovie(44629, { en: "Animal Kingdom", year: 2010, imdb: "tt1313092" }),
     ...tmdbTv(66025, { en: "Animal Kingdom", year: 2016, imdb: "tt5574490" }),
-    "query.wikidata.org": (url) => wikidata(url.includes("tt5574490") ? "tv/animal_kingdom" : "m/animal_kingdom"),
+    "wikidata.org/sparql": (url) => wikidata(url.includes("tt5574490") ? "tv/animal_kingdom" : "m/animal_kingdom"),
     "algolia.net": algolia(
       hit({ title: "Animal Kingdom", type: "movie", year: 2010, vanity: "animal_kingdom", critics: 97, audience: 83 }),
       hit({ title: "Animal Kingdom", type: "tv", year: 2016, vanity: "animal_kingdom", critics: 89, audience: 85 })
@@ -602,7 +635,7 @@ function algoliaByTitle(hitsList) {
 test("Netflix: o código do card vai direto ao RT pelo Wikidata, sem TMDB", async () => {
   const bg = loadBackground({
     routes: {
-      "query.wikidata.org": wikidataByKey({ "nf:81040344": { rt: "tv/squid_game", label: "Squid Game", year: 2021 } }),
+      "wikidata.org/sparql": wikidataByKey({ "nf:81040344": { rt: "tv/squid_game", label: "Squid Game", year: 2021 } }),
       "algolia.net": algoliaByTitle([hit({ title: "Squid Game", type: "tv", year: 2021, vanity: "squid_game", critics: 86, audience: 67 })]),
     },
   });
@@ -612,7 +645,7 @@ test("Netflix: o código do card vai direto ao RT pelo Wikidata, sem TMDB", asyn
   assert.equal(res.value.match, "Squid Game (2021)");
   assert.ok(!bg.calls.some((u) => u.includes("themoviedb")), "nenhuma chamada ao TMDB");
   assert.ok(!bg.calls.some((u) => u.includes("rottentomatoes.com/tv/")), "nem à página do RT");
-  assert.ok(Object.keys(bg.store).includes("v10:nf:81040344"), "cache pelo código");
+  assert.ok(Object.keys(bg.store).includes("v12:nf:81040344"), "cache pelo código");
 });
 
 test("Netflix: código que o Wikidata não conhece cai no caminho por nome", async () => {
@@ -631,7 +664,7 @@ test("lote: 30 cards da Netflix = 2 consultas ao Wikidata (lotes de 25) e 1 POST
     table[`nf:8000${1000 + i}`] = { rt: `m/filme_${i}`, label: `Filme ${i}`, year: 2010 };
     hits.push(hit({ title: `Filme ${i}`, type: "movie", year: 2010, vanity: `filme_${i}`, critics: 50 + i, audience: 60 }));
   }
-  const bg = loadBackground({ routes: { "query.wikidata.org": wikidataByKey(table), "algolia.net": algoliaByTitle(hits) } });
+  const bg = loadBackground({ routes: { "wikidata.org/sparql": wikidataByKey(table), "algolia.net": algoliaByTitle(hits) } });
   const res = await Promise.all(
     Object.keys(table).map((k, i) => bg.send({ type: "getScore", title: `Título ${i}`, site: "netflix", nfId: k.slice(3) }))
   );
@@ -661,7 +694,7 @@ test("nota vencida volta na hora e atualiza por trás", async () => {
   const routes = godfatherRoutes();
   routes["rottentomatoes.com/m/the_godfather"] = () => ({ text: rtPageFor(critics) });
   const bg = loadBackground({ routes });
-  const key = "v10:o poderoso chefao|||";
+  const key = "v12:o poderoso chefao|||";
   bg.store[key] = {
     value: { source: "rt", critics: 90, audience: 90, url: "x", year: 1972 },
     expires: Date.now() - 1000,
@@ -684,7 +717,7 @@ test("Wikidata com 2 endereços da mesma obra (um vazio): fica com o que tem not
     "search/multi": tmdbSearch([{ id: 4574, media_type: "tv", name: "X-Men", original_name: "X-Men", first_air_date: "1992-10-31", vote_count: 900, popularity: 20 }]),
     ...tmdbTv(4574, { en: "X-Men", year: 1992, imdb: "tt0103584" }),
     // a página vazia vem primeiro (a ordem do Wikidata não é garantida)
-    "query.wikidata.org": wikidata("tv/x_men_1992", "tv/x_men"),
+    "wikidata.org/sparql": wikidata("tv/x_men_1992", "tv/x_men"),
     "algolia.net": algolia(hit({ title: "X-Men", type: "tv", year: 1992, vanity: "x_men", critics: 83, audience: 87 })),
     "rottentomatoes.com/tv/x_men_1992": { text: rtPage({ critics: null, audience: null }) },
   };
@@ -746,7 +779,7 @@ test("Disney+: o UUID do card vai direto ao RT pelo Wikidata (dpe:), sem TMDB", 
   const uuid = "cac75c8f-a9e2-4d95-ac73-1cf1cc7b9568";
   const bg = loadBackground({
     routes: {
-      "query.wikidata.org": wikidataByKey({ [`dpe:${uuid}`]: { rt: "tv/the_simpsons", label: "The Simpsons", year: 1989 } }),
+      "wikidata.org/sparql": wikidataByKey({ [`dpe:${uuid}`]: { rt: "tv/the_simpsons", label: "The Simpsons", year: 1989 } }),
       "algolia.net": algoliaByTitle([hit({ title: "The Simpsons", type: "tv", year: 1989, vanity: "the_simpsons", critics: 85, audience: 76 })]),
     },
   });
@@ -848,4 +881,68 @@ test("mensagens: título vazio na correção e na estatística não quebra", asy
   assert.equal((await bg.send({ type: "getStats" })).ok, true);
   const r = await bg.send({ type: "clearOverride", title: "   " });
   assert.ok(r === undefined || r.ok !== false);
+});
+
+test("Wikidata: uma consulta por propriedade, juntas por UNION (o servidor novo não aceita predicado em variável)", () => {
+  const bg = loadBackground();
+  const q = bg.ctx.wikidataQuery(["nf:81040344", "nf:80057281", "imdb:tt0068646", "dpe:cac75c8f-a9e2-4d95-ac73-1cf1cc7b9568", "xx:1", "nf:bad id"]);
+  assert.match(q, /\{ VALUES \(\?v \?key\) \{ \("81040344" "nf:81040344"\) \("80057281" "nf:80057281"\) \} \?i wdt:P1874 \?v \}/);
+  assert.match(q, /wdt:P345 \?v/);
+  assert.match(q, /\("entity-cac75c8f-a9e2-4d95-ac73-1cf1cc7b9568" "dpe:/);
+  assert.equal((q.match(/UNION/g) || []).length, 2);
+  assert.doesNotMatch(q, /\?p \?v|xx:1|bad id/);
+  assert.equal(bg.ctx.wikidataQuery(["xx:1"]), null);
+});
+
+test("Wikidata: servidor novo fora -> consulta o antigo; os dois fora -> erro temporário", async () => {
+  const seen = [];
+  const bg = loadBackground({
+    routes: {
+      "query-next.wikidata.org": () => {
+        seen.push("next");
+        return { status: 503 };
+      },
+      "query.wikidata.org": () => {
+        seen.push("old");
+        return wikidata("tv/squid_game");
+      },
+    },
+  });
+  const rows = await bg.ctx.sparql("SELECT ?x WHERE {}");
+  assert.deepEqual(seen, ["next", "old"]);
+  assert.equal(rows.length, 1);
+  const bg2 = loadBackground({ routes: { "wikidata.org/sparql": { status: 500 } } });
+  await assert.rejects(bg2.ctx.sparql("SELECT ?x WHERE {}"));
+});
+
+test("limpar cache mantém escondidos, correções e estatísticas (chaves vop:)", async () => {
+  const bg = loadBackground();
+  Object.assign(bg.store, { "vop:hidden": ["nf:1"], "vop:ovr": {}, "vop:stats": { days: {} }, "v12:x": { value: 1, expires: Date.now() + 1e9 } });
+  await bg.ctx.clearCache();
+  assert.deepEqual(bg.store["vop:hidden"], ["nf:1"]);
+  assert.ok(bg.store["vop:ovr"] && bg.store["vop:stats"]);
+  assert.equal(bg.store["v12:x"], undefined);
+});
+
+test("Wikidata: pede o nome em 'en' e, na falta, em 'mul' (onde ficaram os nomes de obras famosas)", () => {
+  const q = loadBackground().ctx.wikidataQuery(["nf:70005379"]);
+  assert.match(q, /LANG\(\?le\) = "en"/);
+  assert.match(q, /LANG\(\?lm\) = "mul"/);
+  assert.match(q, /SAMPLE\(COALESCE\(\?le, \?lm\)\) AS \?label/);
+});
+
+test("endereço antigo no Wikidata: o índice tem a página renomeada com o mesmo nome e ano -> usa a do índice, sem ler página", async () => {
+  const bg = loadBackground({
+    routes: {
+      "wikidata.org/sparql": wikidataByKey({ "nf:60036359": { rt: "m/polar_express", label: "The Polar Express", year: 2004 } }),
+      "algolia.net": algoliaByTitle([
+        hit({ title: "The Polar Express", type: "movie", year: 2004, vanity: "the_polar_express", critics: 56, audience: 58 }),
+        hit({ title: "The Polar Express", type: "movie", year: 1988, vanity: "polar_express_1988", critics: 10, audience: 10 }),
+      ]),
+    },
+  });
+  const res = await bg.send({ type: "getScore", title: "O Expresso Polar", site: "netflix", nfId: "60036359" });
+  assert.equal(res.value.url, "https://www.rottentomatoes.com/m/the_polar_express");
+  assert.deepEqual([res.value.critics, res.value.audience], [56, 58]);
+  assert.equal(bg.calls.filter((u) => u.includes("rottentomatoes.com")).length, 0, "sem ler página do RT");
 });

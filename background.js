@@ -1,4 +1,4 @@
-// Vale o Play? — service worker (v4.0)
+// Vale o Play? — service worker (v5.0)
 //
 // Recebe { title, year?, mediaType?, site?, nfId?, dpId? } do content script
 // (Netflix ou Disney+) e devolve as notas. Pipeline, do mais confiável pro
@@ -8,10 +8,11 @@
 //      90 dias; só renova a nota (índice do RT ou página). Cache de nota
 //      compartilhado entre Netflix e Disney+ (score:<endereço>).
 //   O. Correção manual (overrides.json no pacote + correções do popup/cartão).
-//   0. Netflix: id do card (/browse?jbv=ID) -> Wikidata P1874 -> P1258.
-//      Disney+: entity-UUID -> Wikidata P13902 (ids antigos: P7595/P7596).
-//      Mapas estáticos opcionais em data/ (scripts/gerar-mapas.js) tiram o
-//      Wikidata do caminho quente.
+//   0. Netflix: id do card (/browse?jbv=ID) -> mapa do pacote (data/nf-map.json,
+//      ~24 mil títulos) ou Wikidata P1874 -> P1258.
+//      Disney+: entity-UUID -> mapa (data/dp-map.json) ou Wikidata P13902
+//      (ids antigos: P7595/P7596). Os mapas saem de scripts/gerar-mapas.js e
+//      tiram o Wikidata do caminho quente.
 //   1. TMDB (pt-BR): casa o nome exibido com a obra certa (pontuação, limiar,
 //      tipo vindo da página pública da Netflix, variantes do nome, desempate
 //      pelo catálogo do serviço no Brasil).
@@ -40,14 +41,19 @@ const MINUTE = 60 * 1000;
 const DAY = 24 * 60 * MINUTE;
 
 // Muda quando a lógica/fonte da nota muda: invalida o cache antigo sozinho.
-const CACHE_VERSION = "v10";
+const CACHE_VERSION = "v12";
 const CACHE_PREFIX = CACHE_VERSION + ":";
 const CLEARED_KEY = "vop:clearedAt"; // avisa as abas quando o cache é limpo
 
 const PROVISIONAL_TTL = 10 * MINUTE; // reserva (IMDb/TMDB) enquanto o RT falhou
 const MAP_TTL = 90 * DAY; // endereço do RT de um título já resolvido
 const RT_BREAKER_MS = 2 * MINUTE; // pausa nas leituras do RT após 3x 403/429
-const HOST_LIMITS = { "www.rottentomatoes.com": 4, "api.themoviedb.org": 6 };
+const HOST_LIMITS = {
+  "www.rottentomatoes.com": 4,
+  "api.themoviedb.org": 6,
+  "query-next.wikidata.org": 4,
+  "query.wikidata.org": 4,
+};
 const OVERRIDES_FILE = "overrides.json";
 const NF_MAP_FILE = "data/nf-map.json";
 const DP_MAP_FILE = "data/dp-map.json";
@@ -70,7 +76,10 @@ const OMDB_KEY = "c02a8f8d";
 
 const TMDB_API = "https://api.themoviedb.org/3/";
 const RT_BASE = "https://www.rottentomatoes.com";
-const WIKIDATA_SPARQL = "https://query.wikidata.org/sparql";
+// Wikidata: servidor novo (QLever) primeiro. O antigo (Blazegraph) fica de
+// reserva enquanto existir: perde desempenho a partir de fev/2027 e sai do ar
+// em 30/06/2027. Aí é só tirar a 2ª linha.
+const WIKIDATA_ENDPOINTS = ["https://query-next.wikidata.org/sparql", "https://query.wikidata.org/sparql"];
 const WIKIDATA_TIMEOUT_MS = 6000;
 
 // Índice de busca do RT (Algolia). São as credenciais públicas, só de busca,
@@ -173,7 +182,7 @@ function decodeEntities(s) {
 // Rede: timeout + registro de falha temporária (pra não cachear erro por 1 dia)
 // ---------------------------------------------------------------------------
 
-// opts: { method, body, headers, timeout, soft, onStatus }
+// opts: { method, body, headers, timeout, soft, onStatus(status) }
 //  soft: falha desta fonte não marca o título como "erro temporário" (a fonte
 //        é complementar e outra cobre; ex.: Wikidata).
 const hostLimiters = {};
@@ -256,7 +265,6 @@ async function rawRequest(url, ctx, kind, opts, isRt) {
 
 const getJson = (url, ctx, opts) => request(url, ctx, "json", opts);
 const getText = (url, ctx, opts) => request(url, ctx, "text", opts);
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------------------------------------------------------------------------
 // 1-2. TMDB: nome exibido -> obra certa -> nome em inglês, ano e IMDb id
@@ -556,7 +564,16 @@ function parseRtYear(html) {
       if (m) return Number(m[1]);
     }
   }
-  return null;
+  // o cabeçalho às vezes troca o ano por um aviso ("In Theaters Apr 24",
+  // "Next Ep Dec 20"): aí vale a data de estreia do JSON-LD
+  const ld = /"dateCreated"\s*:\s*"(\d{4})-/.exec(html);
+  return ld ? Number(ld[1]) : null;
+}
+
+// Nota de um lado do placar. O RT trocou "score": "97" por
+// "scorePercent": "97%" em nov/2026; aceita os dois.
+function cardPct(side) {
+  return clampPct(side?.scorePercent) ?? clampPct(side?.score);
 }
 
 // Lê as duas notas da página de um título no RT.
@@ -570,8 +587,8 @@ function parseRtScores(html) {
     extractJsonScript(html, /<script\b[^>]*\bdata-json="mediaScorecard"[^>]*>([\s\S]*?)<\/script>/i);
   if (card) {
     // o placar existe: ele é a verdade, mesmo sem nota (título sem avaliações)
-    const critics = clampPct(card.criticsScore?.score);
-    const audience = card.hideAudienceScore ? null : clampPct(card.audienceScore?.score);
+    const critics = cardPct(card.criticsScore);
+    const audience = card.hideAudienceScore ? null : cardPct(card.audienceScore);
     return critics !== null || audience !== null
       ? { critics, audience, certified: !!card.criticsScore?.certified, year }
       : null;
@@ -710,47 +727,63 @@ let idxTransientAt = 0; // idem pro índice do RT
 const recently = (t) => Date.now() - t < 20000;
 const WIKIDATA_HEADERS = {
   Accept: "application/sparql-results+json",
-  "Api-User-Agent": "ValeOPlay/3.2 (github.com/bruno-l-rossi/vale-o-play)",
+  "Api-User-Agent": "ValeOPlay/5.0 (github.com/bruno-l-rossi/vale-o-play)",
 };
 
 const isRtPath = (p) => /^(m|tv)\/[^/\s]+$/.test(p);
 
+// Tenta o servidor novo e, se ele falhar (fora do ar, limite de ritmo,
+// consulta recusada), o antigo. Lança erro se os dois falharem.
 async function sparql(query) {
-  const url = `${WIKIDATA_SPARQL}?format=json&query=${encodeURIComponent(query)}`;
   const opts = { soft: true, timeout: WIKIDATA_TIMEOUT_MS, headers: WIKIDATA_HEADERS };
   const ctx = { transient: false };
-  let status = 0;
-  let j = await getJson(url, ctx, { ...opts, onStatus: (s) => (status = s) });
-  if (!j && status === 429) {
-    await sleep(1500); // limite de ritmo do Wikidata: uma nova tentativa
-    j = await getJson(url, ctx, opts);
+  let transient = false;
+  for (const endpoint of WIKIDATA_ENDPOINTS) {
+    let status = 0;
+    const j = await getJson(`${endpoint}?format=json&query=${encodeURIComponent(query)}`, ctx, {
+      ...opts,
+      onStatus: (s) => (status = s),
+    });
+    if (j && Array.isArray(j?.results?.bindings)) return j.results.bindings;
+    if (status === 0 || status === 429 || status >= 500) transient = true;
   }
-  if (!j) {
-    if (status === 0 || status === 429 || status >= 500) wdTransientAt = Date.now();
-    throw new Error("wikidata indisponível");
-  }
-  return j?.results?.bindings || [];
+  if (transient) wdTransientAt = Date.now();
+  throw new Error("wikidata indisponível");
 }
 
 // Chaves "imdb:tt0068646", "tmdbm:238", "tmdbt:1399", "nf:80057281".
 // Devolve chave -> { paths: [...], label, year, imdb }.
-async function wikidataLookup(keys) {
-  const values = keys
-    .map((k) => {
-      const [kind, val] = k.split(":");
-      const raw = kind === "dpe" ? `entity-${val}` : val;
-      return WD_PROPS[kind] && /^[\w-]+$/.test(val) ? `(wdt:${WD_PROPS[kind]} "${raw}" "${k}")` : null;
-    })
-    .filter(Boolean);
-  if (!values.length) return new Map();
-  const rows = await sparql(`SELECT ?key ?rt ?label ?imdb (MIN(YEAR(?d)) AS ?year) WHERE {
-  VALUES (?p ?v ?key) { ${values.join(" ")} }
-  ?i ?p ?v .
+// Um bloco por propriedade, juntos por UNION. A forma antiga, com o predicado
+// numa variável (VALUES (?p ?v ?key) ... ?i ?p ?v), estoura a memória do
+// servidor novo (erro 500).
+function wikidataQuery(keys) {
+  const byProp = {};
+  for (const k of keys) {
+    const [kind, val] = k.split(":");
+    if (!WD_PROPS[kind] || !/^[\w-]+$/.test(val || "")) continue;
+    const raw = kind === "dpe" ? `entity-${val}` : val;
+    (byProp[WD_PROPS[kind]] = byProp[WD_PROPS[kind]] || []).push(`("${raw}" "${k}")`);
+  }
+  const blocks = Object.entries(byProp).map(([p, vals]) => `{ VALUES (?v ?key) { ${vals.join(" ")} } ?i wdt:${p} ?v }`);
+  if (!blocks.length) return null;
+  // Nome: o Wikidata passou a guardar o de muitas obras famosas só em "mul"
+  // (multilíngue), sem "en" (Um Sonho de Liberdade, Clube da Luta, Shrek...).
+  // Sem nome, o índice do RT não entra e a página é lida uma a uma.
+  return `SELECT ?key ?rt ?imdb (SAMPLE(COALESCE(?le, ?lm)) AS ?label) (MIN(YEAR(COALESCE(?d, ?s))) AS ?year) WHERE {
+  ${blocks.join(" UNION ")}
   OPTIONAL { ?i wdt:P1258 ?rt }
   OPTIONAL { ?i wdt:P345 ?imdb }
-  OPTIONAL { ?i rdfs:label ?label FILTER(LANG(?label) = "en") }
+  OPTIONAL { ?i rdfs:label ?le FILTER(LANG(?le) = "en") }
+  OPTIONAL { ?i rdfs:label ?lm FILTER(LANG(?lm) = "mul") }
   OPTIONAL { ?i wdt:P577 ?d }
-} GROUP BY ?key ?rt ?label ?imdb`);
+  OPTIONAL { ?i wdt:P580 ?s }
+} GROUP BY ?key ?rt ?imdb`;
+}
+
+async function wikidataLookup(keys) {
+  const query = wikidataQuery(keys);
+  if (!query) return new Map();
+  const rows = await sparql(query);
   const out = new Map();
   for (const b of rows) {
     const key = b.key?.value;
@@ -1321,15 +1354,28 @@ async function idRow(q) {
 }
 
 // Notas dos endereços candidatos, com o índice do RT ajudando (1 POST em lote)
-async function scoreByPaths(paths, label, ctx) {
+async function scoreByPaths(paths, label, ctx, year) {
   if (paths.length === 1) {
     const c = await readScore(paths[0], ctx);
     if (c && hasScore(c)) return { rt: { url: `${RT_BASE}/${paths[0]}`, ...c, pageOk: true }, hit: null };
   }
   let hits = null;
+  const types = [...new Set(paths.map((p) => (p.startsWith("m/") ? "movie" : "tv")))];
   if (label) {
-    const types = [...new Set(paths.map((p) => (p.startsWith("m/") ? "movie" : "tv")))];
     hits = await algoliaSearch([{ query: label, filters: types.length === 1 ? `type:${types[0]}` : undefined, hits: 10 }], ctx);
+  }
+  // Endereço do Wikidata desatualizado (o RT renomeou: m/polar_express virou
+  // m/the_polar_express e redireciona): se o índice não tem nenhum dos
+  // endereços, mas tem uma página do mesmo tipo com o mesmo nome e o mesmo ano,
+  // é a mesma obra. Vai na frente e poupa a leitura da página.
+  if (hits && year && !hits.some((h) => paths.includes(hitPath(h)))) {
+    const same = hits.find(
+      (h) =>
+        types.includes(h.type) &&
+        normalize(h.title) === normalize(label) &&
+        Math.abs((h.releaseYear || 0) - year) <= 1
+    );
+    if (same) paths = [hitPath(same), ...paths];
   }
   const rt = await firstScored(paths, hits, ctx, new Set());
   const hit = rt ? (hits || []).find((h) => `${RT_BASE}/${hitPath(h)}` === rt.url) || null : null;
@@ -1342,7 +1388,7 @@ async function scoreByPaths(paths, label, ctx) {
 async function fetchById(q, ctx) {
   const wd = await idRow(q);
   if (!wd || !wd.paths.length) return null;
-  const { rt, hit } = await scoreByPaths(wd.paths, wd.label, ctx);
+  const { rt, hit } = await scoreByPaths(wd.paths, wd.label, ctx, wd.year);
   if (!hasScore(rt)) {
     if (rt) ctx.rtNoScore = true;
     return null;
@@ -1789,6 +1835,20 @@ async function clearCache() {
 
 chrome.runtime.onInstalled.addListener(() => pruneCache());
 chrome.runtime.onStartup.addListener(() => pruneCache());
+
+// Atalho de teclado (manifest "commands", padrão Alt+Shift+V): pausa e volta
+// as notas em todas as abas. O content script escuta a chave "paused".
+if (chrome.commands && chrome.commands.onCommand) {
+  chrome.commands.onCommand.addListener(async (cmd) => {
+    if (cmd !== "toggle-badges") return;
+    try {
+      const { paused } = await chrome.storage.sync.get({ paused: false });
+      await chrome.storage.sync.set({ paused: !paused });
+    } catch (e) {
+      /* sem sync: nada a fazer */
+    }
+  });
+}
 
 function queryFromMsg(msg) {
   const nfId = msg.site === "netflix" && /^\d{5,10}$/.test(String(msg.nfId || "")) ? String(msg.nfId) : null;

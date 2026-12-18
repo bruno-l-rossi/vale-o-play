@@ -1,6 +1,7 @@
-// Popup: preferências (chrome.storage.sync), cobertura do dia a dia
-// (vop:stats e vop:misses, via service worker) e títulos escondidos.
-// O content script escuta storage.onChanged e aplica na hora, sem recarregar.
+// Popup: estado da aba atual, preferências (chrome.storage.sync), cobertura
+// (vop:stats e vop:misses, via service worker) e títulos escondidos
+// (chrome.storage.local, chave vop:hidden). O content script escuta
+// storage.onChanged e aplica na hora, sem recarregar a página.
 
 const DEFAULTS = {
   badgeSize: "medium",
@@ -10,15 +11,25 @@ const DEFAULTS = {
   dimMetric: "auto",
   dimAction: "dim",
   dimUnrated: false,
-  hidden: [],
+  scores: "both",
+  showFallback: true,
+  paused: false,
   enableNetflix: true,
   enableDisney: true,
+};
+const HIDDEN_KEY = "vop:hidden";
+const ISSUES_URL = "https://github.com/bruno-l-rossi/vale-o-play/issues/new";
+const SITES = {
+  netflix: { name: "Netflix", key: "enableNetflix", re: /^https:\/\/www\.netflix\.com\// },
+  disney: { name: "Disney+", key: "enableDisney", re: /^https:\/\/www\.disneyplus\.com\// },
 };
 
 const $ = (id) => document.getElementById(id);
 const statusEl = $("status");
 let statusTimer = null;
 let currentMisses = [];
+let settings = { ...DEFAULTS };
+let activeTab = null;
 
 function flashStatus(text) {
   statusEl.textContent = text;
@@ -27,31 +38,100 @@ function flashStatus(text) {
 }
 
 function save(values) {
+  Object.assign(settings, values);
   chrome.storage.sync.set(values, () => {
     flashStatus(chrome.runtime.lastError ? "Falhou, tente de novo" : "Salvo ✓");
+    if ("paused" in values || "enableNetflix" in values || "enableDisney" in values) setTimeout(refreshTab, 300);
   });
 }
 
 $("version").textContent = "v" + chrome.runtime.getManifest().version;
 
-// ---- Preferências ----
+// ---- Estado da aba ----
 
-function showHidden(list) {
-  const n = Array.isArray(list) ? list.length : 0;
-  $("hiddenInfo").textContent = n ? `${n} título${n > 1 ? "s" : ""} com a nota escondida.` : "Nenhum.";
-  $("restoreHidden").hidden = !n;
+function siteOf(url) {
+  for (const [id, s] of Object.entries(SITES)) if (s.re.test(url || "")) return { id, ...s };
+  return null;
 }
 
-chrome.storage.sync.get(DEFAULTS, (settings) => {
-  for (const name of ["badgeSize", "badgePosition"]) {
+function setStatus(dot, title, sub, pct) {
+  const t = $("statusTitle");
+  t.textContent = "";
+  const i = document.createElement("i");
+  i.className = "dot" + (dot ? " " + dot : "");
+  t.append(i, title);
+  $("statusSub").textContent = sub;
+  const bar = $("statusBar");
+  bar.hidden = pct == null;
+  if (pct != null) bar.firstElementChild.style.width = pct + "%";
+}
+
+function renderTab(site, res) {
+  $("pause").textContent = settings.paused ? "Mostrar" : "Pausar";
+  $("pause").classList.toggle("primary", !!settings.paused);
+  if (settings.paused) {
+    return setStatus("paused", "Notas pausadas", "Clique em Mostrar ou use Alt+Shift+V.", null);
+  }
+  if (!site) {
+    return setStatus("", "Abra a Netflix ou a Disney+", "As notas aparecem nos cards, na busca e nas páginas de gênero.", null);
+  }
+  if (settings[site.key] === false) {
+    return setStatus("", `Desligado na ${site.name}`, "Marque o site em \"Mostrar notas em\".", null);
+  }
+  if (!res) {
+    return setStatus("", `${site.name}: recarregue a aba`, "A extensão foi instalada ou atualizada depois que a página abriu.", null);
+  }
+  if (!res.cards) {
+    return setStatus("on", `Ativo na ${site.name}`, "Nenhuma capa nesta tela ainda. Role a página ou abra uma busca.", null);
+  }
+  const pct = Math.round((res.rt / res.cards) * 100);
+  const other = res.scored - res.rt;
+  const sub = `${res.cards} capas · ${res.rt} com RT (${pct}%)` + (other ? ` · ${other} pela reserva` : "");
+  setStatus("on", `Ativo na ${site.name}`, sub, pct);
+}
+
+function refreshTab() {
+  chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+    activeTab = tabs && tabs[0];
+    const site = siteOf(activeTab && activeTab.url);
+    // sem permissão a url pode vir vazia: pergunta ao content script mesmo assim
+    if (!activeTab || !activeTab.id || (activeTab.url && !site)) return renderTab(site, null);
+    chrome.tabs.sendMessage(activeTab.id, { type: "vop:status" }, (res) => {
+      void chrome.runtime.lastError; // aba sem content script
+      const ok = res && res.ok ? res : null;
+      renderTab(site || (ok && SITES[ok.site] ? { id: ok.site, ...SITES[ok.site] } : null), ok);
+    });
+  });
+}
+
+$("pause").addEventListener("click", () => save({ paused: !settings.paused }));
+
+// ---- Preferências ----
+
+function dimLabel(v) {
+  return Number(v) > 0 ? `${v}%` : "Desligado";
+}
+
+function syncDim() {
+  const v = settings.dimThreshold === "off" ? 0 : Number(settings.dimThreshold) || 0;
+  $("dimRange").value = v;
+  $("dimLabel").textContent = dimLabel(v);
+  $("dimOptions").style.opacity = v ? "1" : "0.45";
+}
+
+chrome.storage.sync.get(DEFAULTS, (stored) => {
+  settings = { ...DEFAULTS, ...(stored || {}) };
+  for (const name of ["badgeSize", "badgePosition", "scores"]) {
     const input = document.querySelector(`input[name="${name}"][value="${settings[name]}"]`);
     if (input) input.checked = true;
   }
-  for (const name of ["enableNetflix", "enableDisney", "showMissing", "dimUnrated"]) {
-    document.querySelector(`input[name="${name}"]`).checked = name.startsWith("enable") ? settings[name] !== false : !!settings[name];
+  for (const name of ["enableNetflix", "enableDisney", "showFallback", "showMissing", "dimUnrated"]) {
+    const on = ["enableNetflix", "enableDisney", "showFallback"].includes(name) ? settings[name] !== false : !!settings[name];
+    document.querySelector(`input[name="${name}"]`).checked = on;
   }
-  for (const id of ["dimThreshold", "dimMetric", "dimAction"]) $(id).value = settings[id];
-  showHidden(settings.hidden);
+  for (const id of ["dimMetric", "dimAction"]) $(id).value = settings[id];
+  syncDim();
+  refreshTab();
 });
 
 document.querySelectorAll('input[type="radio"]').forEach((input) => {
@@ -60,12 +140,35 @@ document.querySelectorAll('input[type="radio"]').forEach((input) => {
 document.querySelectorAll('input[type="checkbox"]').forEach((input) => {
   input.addEventListener("change", () => save({ [input.name]: input.checked }));
 });
-for (const id of ["dimThreshold", "dimMetric", "dimAction"]) {
+for (const id of ["dimMetric", "dimAction"]) {
   $(id).addEventListener("change", (e) => save({ [id]: e.target.value }));
 }
+$("dimRange").addEventListener("input", (e) => {
+  $("dimLabel").textContent = dimLabel(e.target.value);
+  $("dimOptions").style.opacity = Number(e.target.value) ? "1" : "0.45";
+});
+$("dimRange").addEventListener("change", (e) => {
+  const v = Number(e.target.value);
+  save({ dimThreshold: v > 0 ? String(v) : "off" });
+});
+
+// ---- Títulos escondidos ----
+
+function showHidden(list) {
+  const n = Array.isArray(list) ? list.length : 0;
+  $("hiddenInfo").textContent = n ? `${n} título${n > 1 ? "s" : ""} com a nota escondida.` : "Nenhum.";
+  $("restoreHidden").hidden = !n;
+}
+
+chrome.storage.local.get(HIDDEN_KEY, (loc) => {
+  const list = (loc && loc[HIDDEN_KEY]) || [];
+  // até a v4 a lista ficava no sync; o content script migra, aqui só soma
+  chrome.storage.sync.get({ hidden: [] }, (old) => showHidden([...new Set([...list, ...((old && old.hidden) || [])])]));
+});
 
 $("restoreHidden").addEventListener("click", () => {
-  chrome.storage.sync.set({ hidden: [] }, () => {
+  chrome.storage.local.set({ [HIDDEN_KEY]: [] }, () => {
+    chrome.storage.sync.remove("hidden");
     showHidden([]);
     flashStatus("Notas de volta ✓");
   });
@@ -151,7 +254,6 @@ function renderStats(stats) {
     h.textContent = "Por que não veio do RT: " + top.map(([k, v]) => `${MISS_LABEL[k] || k} ${v}`).join(", ") + ".";
     box.appendChild(h);
   }
-  $("clearStats").hidden = false;
 }
 
 function loadStats() {
@@ -164,7 +266,7 @@ function loadStats() {
 }
 loadStats();
 
-// lista pronta pra colar numa conversa com a IA ou numa issue
+// lista pronta pra colar numa issue
 $("exportMisses").addEventListener("click", async () => {
   const lines = currentMisses.map((m) => `${m.site || "?"} | ${m.title} | ${m.src} | ${m.miss || "-"}${m.id ? ` | ${m.id}` : ""}`);
   const text = `site | título | fonte | motivo | id\n${lines.join("\n")}`;
@@ -176,12 +278,13 @@ $("exportMisses").addEventListener("click", async () => {
   }
 });
 
+// ---- Avançado ----
+
 $("clearStats").addEventListener("click", () => {
   chrome.runtime.sendMessage({ type: "clearStats" }, (res) => {
     if (!chrome.runtime.lastError && res?.ok) {
       $("coverage").innerHTML = '<p class="hint">Sem dados ainda. Navegue na Netflix ou na Disney+.</p>';
       $("exportMisses").hidden = true;
-      $("clearStats").hidden = true;
       flashStatus("Estatísticas zeradas ✓");
     }
   });
@@ -192,3 +295,19 @@ $("clearCache").addEventListener("click", () => {
     flashStatus(!chrome.runtime.lastError && res?.ok ? "Cache limpo ✓" : "Falhou, tente de novo");
   });
 });
+
+// a issue é pública no GitHub: o corpo leva só versão e site, nada da conta
+$("report").addEventListener("click", () => {
+  const site = siteOf(activeTab && activeTab.url);
+  const body = `Versão: ${chrome.runtime.getManifest().version}\nSite: ${site ? site.name : "-"}\n\nO que aconteceu:\n`;
+  chrome.tabs.create({ url: `${ISSUES_URL}?body=${encodeURIComponent(body)}` });
+});
+
+// atalho real (o usuário pode ter trocado em chrome://extensions/shortcuts)
+if (chrome.commands && chrome.commands.getAll) {
+  chrome.commands.getAll((cmds) => {
+    const c = (cmds || []).find((x) => x.name === "toggle-badges");
+    $("shortcutInfo").textContent = c && c.shortcut ? `Atalho pra pausar: ${c.shortcut}.` : "Sem atalho definido. Configure em chrome://extensions/shortcuts.";
+    if (c && c.shortcut) $("pause").title = `Atalho: ${c.shortcut}`;
+  });
+}

@@ -116,6 +116,43 @@
     return m ? m[1] : null;
   }
 
+  // Cards sem link (busca antiga, "Títulos semelhantes" no detalhe) guardam o
+  // id no rastreio da Netflix: data-ui-tracking-context="%7B%22video_id%22:81040344,...".
+  function nfTrackId(host) {
+    const el = host.matches("[data-ui-tracking-context]") ? host : host.querySelector("[data-ui-tracking-context]");
+    const raw = el && el.getAttribute("data-ui-tracking-context");
+    if (!raw) return null;
+    let txt = raw;
+    try {
+      txt = decodeURIComponent(raw);
+    } catch (e) {
+      /* já vem decodificado */
+    }
+    const m = /"video_?[iI]d"\s*:\s*"?(\d{4,})/.exec(txt);
+    return m ? m[1] : null;
+  }
+
+  // Quadro da capa: o maior <img> (ou fundo) do card, subindo até o elemento
+  // que tem a altura dele. Card com a capa e o nome embaixo (busca da Disney+,
+  // páginas públicas da Netflix) não pode receber o badge em cima do texto.
+  function posterFrame(host) {
+    let img = null;
+    let area = 0;
+    for (const i of host.querySelectorAll("img, [style*='background-image']")) {
+      const r = i.getBoundingClientRect();
+      if (r.width * r.height > area) {
+        area = r.width * r.height;
+        img = i;
+      }
+    }
+    if (!img || !area) return boxOf(host);
+    const h = img.getBoundingClientRect().height;
+    if (host.getBoundingClientRect().height <= h + 8) return boxOf(host); // a capa é o card
+    let el = img;
+    while (el.parentElement && el.parentElement !== host && el.parentElement.getBoundingClientRect().height <= h + 8) el = el.parentElement;
+    return el === img ? img.parentElement || host : el;
+  }
+
   const NETFLIX = {
     id: "netflix",
     settingKey: "enableNetflix",
@@ -124,13 +161,21 @@
     // Formato atual (2026): <a href="/browse?jbv=ID" data-uia="standard-card"
     // aria-label="Nome"><img alt=""></a>. Os demais são formatos antigos e
     // de outras áreas (busca, Minha lista, Top 10, Continuar assistindo).
+    // Páginas: home, Séries, Filmes, Bombando (/latest), Minha lista, gênero
+    // (/browse/genre/ID), busca (/search?q=), perfil infantil e as páginas
+    // públicas (/br/title/ID, /br/browse/genre/ID: a[data-uia="titleId-ID"]
+    // com aria-label "Go to Nome" e o nome embaixo da capa).
     cardSelector: [
       'a[data-uia$="-card"]',
       'a[href*="jbv="]',
       'a[href*="/watch/"]',
       'a[href*="/title/"]',
+      'a[data-uia^="titleId-"]',
       ".title-card",
+      ".titleCard--container",
     ].join(","),
+    // dentro do modal de detalhe, os "Títulos semelhantes" são cards de verdade
+    keep: '.titleCard--container, [class*="moreLikeThis"] [data-ui-tracking-context]',
     exclude: [
       "header", "nav", "footer", '[role="dialog"]',
       '[class*="previewModal"]', '[data-uia^="previewModal"]', '[data-uia*="mini-modal"]',
@@ -139,24 +184,34 @@
       '[data-uia*="episode"]', '[class*="episodeSelector"]', '[data-uia*="game"]',
     ].join(","),
     host(el) {
-      return el.closest(".title-card") || (el.tagName === "A" ? el : el.closest("a")) || el;
+      return el.closest(".title-card, .titleCard--container") || (el.tagName === "A" ? el : el.closest("a")) || el;
     },
     badgeParent(host) {
-      return host.querySelector(".boxart-container") || boxOf(host);
+      return host.querySelector(".boxart-container, .titleCard-imageWrapper") || posterFrame(host);
     },
     info(host) {
       const a = host.tagName === "A" ? host : host.querySelector("a[href]");
-      const id = nfId(a && a.getAttribute("href")) || host.getAttribute("data-videoid") || null;
+      const uia = /^titleId-(\d{4,})$/.exec(host.getAttribute("data-uia") || "");
+      const id =
+        nfId(a && a.getAttribute("href")) || (uia && uia[1]) || host.getAttribute("data-videoid") || nfTrackId(host) || null;
       const label = firstLabel([
         a && a.getAttribute("aria-label"),
         host.getAttribute("aria-label"),
         host.querySelector(".fallback-text")?.textContent,
-        host.querySelector('[data-uia="video-title"]')?.textContent,
+        host.querySelector('[data-uia="video-title"], .titleCard-title_text')?.textContent,
         host.querySelector("img[alt]")?.getAttribute("alt"),
       ]);
       const title = label?.title || (id && idTitles.get(id)) || null;
       if (!title) return null;
-      return { key: `nf:${id || norm(title)}:${norm(title)}`, id, title, year: label?.year || null, type: null };
+      // "Títulos semelhantes" trazem ano e duração/temporadas no card
+      const meta = parseMeta(host.querySelector('.videoMetadata--container, [class*="videoMetadata"]')?.textContent);
+      return {
+        key: `nf:${id || norm(title)}:${norm(title)}`,
+        id,
+        title,
+        year: label?.year || meta.year || null,
+        type: meta.type || null,
+      };
     },
     // Modal de preview (hover) e de detalhe (clique / ?jbv=ID).
     details() {
@@ -261,6 +316,73 @@
     ["disney", "disney+", "pixar", "marvel", "star wars", "national geographic", "star", "hulu", "espn", "disney junior", "20th century studios"].map(norm)
   );
 
+  // Formato da Disney+ (dez/2026, conferido logado em home, Filmes, Séries,
+  // Originais, busca e detalhe). O aria-label do card junta selo, nome, marca,
+  // classificação, ano e gêneros:
+  //   "Selo de novo filme Primavera Selecione para exibir detalhes sobre este título."
+  //   "Número 4 Hulu Original Series Nova temporada Only Murders in the Building
+  //    Lançamento em 2021. Gênero Drama, Mistério. Selecione para exibir..."
+  //   "Os Simpsons: O Filme Classificação 12 Lançamento em 2007. Gênero ..."
+  // Na home a capa tem alt com o nome exato; em Filmes, Séries e na busca o
+  // alt vem vazio e o nome só existe no aria-label.
+  const DP_BRAND = "(?:Disney\\+|Hulu|Star\\+?|ESPN\\+?|FX|National Geographic|Marvel|Pixar|ABC)(?: Original(?: Series)?| Generic)";
+  const DP_LEAD = new RegExp(
+    "^(?:Número \\d+|Selo de (?:novo filme|nova série|novidade|novo episódio|novos episódios|final da temporada|final de temporada|nova temporada|final da série|estreia)|Nova temporada|Novos episódios|Novo episódio|Novidade|Novo filme|Nova série|" +
+      DP_BRAND +
+      ")\\s+",
+    "i"
+  );
+  const DP_TRAIL_BRAND = new RegExp("\\s+" + DP_BRAND + "$", "i");
+  // alt que não é nome: classificação (12, A14, AL, L), selo técnico, marca
+  const DP_NOT_TITLE_ALT = new RegExp("^(?:A?L|A?\\d{1,2}|Livre|HD|4K|UHD|HDR.*|Dolby.*|Legendas.*|Audiodescri.*|" + DP_BRAND + ")$", "i");
+
+  // Carrossel do topo: o slogan vem colado no nome, antes do selo.
+  //   "Percy Jackson e os Olimpianos Assista aos dois episódios finais\nTodos os..."
+  //   "Only Murders in the Building Novos episódios toda terça Nova temporada ..."
+  const DP_TAGLINE =
+    /\s+(?:Assista\b|Todos os epis[oó]dios|Novos? epis[oó]dios?|Em exibi[cç][aã]o|Estreia|J[aá] dispon[ií]vel|Dispon[ií]vel|Pr[oó]xim[oa]\b|Toda (?:semana|segunda|ter[cç]a|quarta|quinta|sexta)|Hoje\b|Amanh[aã]\b|Ao vivo\b|Nova temporada|Temporada \d)[\s\S]*$/i;
+
+  // { title, year, type } a partir do aria-label, ou { skip: true } pro que não
+  // é título (episódio, ao vivo, playlist, categoria de esporte), ou null.
+  function parseDisneyAria(raw, hero) {
+    const firstLine = hero ? clean(String(raw || "").split("\n")[0]) : null;
+    let t = clean(raw);
+    if (!t) return null;
+    if (/^(AO VIVO|Ao vivo|Em breve)\b/.test(t) || /Choose Feed Entry|\bPlaylist\b/i.test(t)) return { skip: true };
+    if (/^Temporada \d+ Epis[oó]dio \d+/i.test(t)) return { skip: true }; // lista de episódios
+    const details = /Selecione para (?:exibir|ver) detalhes|Select (?:for|to view) details|Lançamento em \d{4}/i.test(t);
+    const year = /Lançamento em (\d{4})/.exec(t);
+    let type = null;
+    if (/\bSelo de novo filme\b/i.test(t)) type = "movie";
+    else if (/\b(nova série|nova temporada|novos? epis[oó]dios?|final da temporada|temporadas?)\b/i.test(t)) type = "tv";
+    // "Continuar assistindo": "Bob's Burgers Temporada 3 Episódio 2, ... Restam 22 minutos"
+    const cw = /^(.+?)\s+Temporada \d+\s+Epis[oó]dio \d+/i.exec(t);
+    if (cw) return { title: cw[1].replace(DP_LEAD, "").trim(), year: null, type: "tv", details: true };
+    if (firstLine) t = firstLine; // o resto do carrossel é slogan e selo
+    t = t
+      .replace(/\s*\.?\s*Selecione para (?:exibir|ver) detalhes[\s\S]*$/i, "")
+      .replace(/\s*\.?\s*Selecione para assistir[\s\S]*$/i, "")
+      .replace(/\s*Select (?:for|to view) details[\s\S]*$/i, "")
+      .replace(/\s+Restam? \d+[\s\S]*$/i, "")
+      .split(/\s+(?:Classificação \S+|Lançamento em \d{4}|Gênero |Selo de )/)[0];
+    for (let i = 0; i < 4 && DP_LEAD.test(t); i++) t = t.replace(DP_LEAD, "");
+    t = t.replace(DP_TRAIL_BRAND, "").trim();
+    if (hero) t = t.replace(DP_TAGLINE, "").trim();
+    if (t.length < 2) return null;
+    return { title: t, year: year ? Number(year[1]) : null, type, details };
+  }
+
+  // Nome pela capa: o alt mais longo que não seja classificação nem marca.
+  function disneyAlt(host) {
+    let best = "";
+    for (const img of host.querySelectorAll("img[alt]")) {
+      const a = parseLabel(img.getAttribute("alt"))?.title; // tira "thumbnail - "
+      if (a && !DP_NOT_TITLE_ALT.test(a) && a.length > best.length) best = a;
+    }
+    return best || null;
+  }
+
+
   // entity-<uuid> (formato atual) ou /movies|series/<slug>/<id> (antigo)
   function dpId(href) {
     const m =
@@ -281,25 +403,44 @@
     id: "disney",
     settingKey: "enableDisney",
     idle: () => /\/(play|video)\//.test(location.pathname),
-    cardSelector: 'a[href*="/browse/entity-"], a[data-item-id], a[href*="/movies/"], a[href*="/series/"]',
+    cardSelector:
+      'a[href*="/browse/entity-"], a[data-item-id], a[data-testid="set-item"], a[href*="/play/"][aria-label], a[href*="/movies/"], a[href*="/series/"]',
     exclude: [
       "header", "nav", "footer", '[data-testid*="brand"]', '[data-testid*="cta"]', '[role="dialog"]',
+      '[data-testid="set-skeleton"]', '[data-testid^="details-episode"]',
     ].join(","),
     host(el) {
       return el.tagName === "A" ? el : el.closest("a");
     },
+    // o carrossel do topo é lido depois das fileiras (ver scanCards)
+    late(host) {
+      return !!host.closest('[data-testid^="hero-carousel"]');
+    },
     badgeParent(host) {
-      return boxOf(host);
+      return posterFrame(host);
     },
     info(host) {
-      const id = dpId(host.getAttribute("href")) || host.getAttribute("data-item-id") || null;
-      const fromAlt = parseLabel(host.querySelector("img[alt]")?.getAttribute("alt"));
-      const fromAria = parseLabel(host.getAttribute("aria-label"));
-      // aria-label às vezes traz texto extra depois do nome: fica o mais curto
-      let label = fromAria || fromAlt;
-      if (fromAlt && fromAria && norm(fromAria.title).startsWith(norm(fromAlt.title))) label = fromAlt;
-      if (!label || DISNEY_BRANDS.has(norm(label.title))) return null;
-      return { key: `dp:${id || ""}:${norm(label.title)}`, id, title: label.title, year: label.year, type: null };
+      const href = host.getAttribute("href") || "";
+      const id = dpId(href) || (/\/play\//.test(href) ? null : host.getAttribute("data-item-id")) || null;
+      // carrossel do topo: o aria-label cola o nome no slogan, sem separador;
+      // ali vale primeiro o nome que outro card da página deu pra este id, e o
+      // código do card resolve pelo mapa mesmo se o nome sair imperfeito
+      const hero = !!host.closest('[data-testid^="hero-carousel"]');
+      const aria = parseDisneyAria(host.getAttribute("aria-label"), hero);
+      if (aria && aria.skip) return null;
+      const alt = disneyAlt(host);
+      let title = alt || (hero && id && idTitles.get(id)) || (aria && aria.title) || (id && idTitles.get(id)) || null;
+      // sem alt e sem as marcas de card de título no aria-label (categoria de
+      // esporte, canal): não é título
+      if (!alt && !(id && idTitles.get(id)) && !(aria && aria.details)) title = null;
+      const legacy = !title ? parseLabel(host.getAttribute("aria-label")) : null; // formato antigo: "Nome (2010)"
+      if (legacy && !aria) title = legacy.title;
+      if (!title || DISNEY_BRANDS.has(norm(title))) return null;
+      const year = (aria && aria.year) || (legacy && legacy.year) || null;
+      // as páginas Filmes e Séries só têm um tipo
+      const pageType = /\/browse\/movies\b/.test(location.pathname) ? "movie" : /\/browse\/series\b/.test(location.pathname) ? "tv" : null;
+      const type = (aria && aria.type) || pageType;
+      return { key: `dp:${id || ""}:${norm(title)}:${year || ""}`, id, title, year, type, idTitle: !hero };
     },
     // Página de detalhe: /browse/entity-<id>
     details() {
@@ -358,10 +499,14 @@
     dimMetric: "auto", // auto | critics | audience | min
     dimAction: "dim", // dim | hide
     dimUnrated: false, // aplica o filtro a título sem nota
-    hidden: [], // títulos cuja nota o usuário escondeu
+    scores: "both", // both | critics | audience: quais notas do RT aparecem
+    showFallback: true, // IMDb/TMDB quando o RT não tem nota
+    paused: false, // atalho Alt+Shift+V ou botão do popup
     enableNetflix: true,
     enableDisney: true,
   };
+  const HIDDEN_KEY = "vop:hidden"; // títulos com a nota escondida (storage.local, sem limite de 8 KB do sync)
+  let hiddenList = [];
   let settings = { ...DEFAULT_SETTINGS };
   let enabled = false;
 
@@ -377,7 +522,7 @@
     return ids.nfId ? `nf:${ids.nfId}` : ids.dpId ? `dp:${ids.dpId}` : `t:${norm(q.title)}`;
   }
 
-  const isHidden = (q) => Array.isArray(settings.hidden) && settings.hidden.includes(titleKey(q));
+  const isHidden = (q) => hiddenList.includes(titleKey(q));
 
   // -------------------------------------------------------------------------
   // Notas: pedido ao service worker com memo por página
@@ -439,8 +584,12 @@
 
   // Nota única pra comparar com o corte: críticos do RT (ou audiência na
   // falta); IMDb/TMDB viram % (7,4 -> 74).
+  // Reserva (IMDb/TMDB) desligada no popup: a nota conta como "sem nota".
+  const visible = (s) => (s && (s.source === "rt" || settings.showFallback !== false) ? s : null);
+
   function effectiveScore(s) {
     if (s.source === "imdb" || s.source === "tmdb") return Math.round(s.rating * 10);
+    if (settings.scores === "audience" && typeof s.audience === "number") return s.audience;
     if (typeof s.critics === "number") return s.critics;
     if (typeof s.audience === "number") return s.audience;
     return null;
@@ -466,7 +615,14 @@
         tip: imdb ? "Nota IMDb (0 a 10)" : "Nota de usuários do TMDB (0 a 10)",
       });
     } else {
-      if (typeof s.critics === "number") {
+      // "só críticos" / "só audiência": a outra some, a não ser que a escolhida
+      // não exista (aí mostra a que tem, pra o card não ficar vazio)
+      const want = settings.scores;
+      const hasC = typeof s.critics === "number";
+      const hasA = typeof s.audience === "number";
+      const showC = hasC && !(want === "audience" && hasA);
+      const showA = hasA && !(want === "critics" && hasC);
+      if (showC) {
         const cs = s.criticsSeasons;
         parts.push({
           kind: "critics",
@@ -484,7 +640,7 @@
               : "Críticos (Tomatometer)",
         });
       }
-      if (typeof s.audience === "number") {
+      if (showA) {
         parts.push({
           kind: "audience",
           icon: s.audience >= 60 ? "popcorn" : "spilled",
@@ -749,10 +905,9 @@
   }
 
   function hideTitle(info) {
-    const list = [...new Set([...(settings.hidden || []), titleKey(info)])].slice(-200);
-    settings.hidden = list;
+    hiddenList = [...new Set([...hiddenList, titleKey(info)])].slice(-2000);
     try {
-      chrome.storage.sync.set && chrome.storage.sync.set({ hidden: list });
+      chrome.storage.local.set({ [HIDDEN_KEY]: hiddenList });
     } catch (e) {
       /* só nesta página */
     }
@@ -876,7 +1031,9 @@
     delete host.dataset.vopCritics;
     delete host.dataset.vopAudience;
     delete host.dataset.vopNone;
+    delete host.dataset.vopSrc;
     if (s) {
+      host.dataset.vopSrc = s.source;
       const eff = effectiveScore(s);
       if (eff !== null) host.dataset.vopScore = String(eff);
       if (typeof s.critics === "number") host.dataset.vopCritics = String(s.critics);
@@ -911,6 +1068,7 @@
   function clearHost(host) {
     host.querySelectorAll(".vop-badge").forEach((b) => b.remove());
     host.classList.remove("vop-dim", "vop-hide");
+    delete host.dataset.vopSrc;
     delete host.dataset.vopScore;
     delete host.dataset.vopCritics;
     delete host.dataset.vopAudience;
@@ -938,7 +1096,7 @@
   }
 
   function renderCard(host, info, res) {
-    const s = res.value;
+    const s = visible(res.value);
     host.querySelectorAll(".vop-badge").forEach((b) => b.remove());
     setScoreData(host, s, res);
     if (isHidden(info)) return;
@@ -985,23 +1143,43 @@
   let lastCount = -1;
   function scanCards() {
     const seen = new Set();
+    const later = [];
+    const titlesBefore = idTitles.size; // Netflix: refaz só se algum nome novo apareceu
     let count = 0;
-    for (const el of document.querySelectorAll(SITE.cardSelector)) {
-      if (el.closest(SITE.exclude)) continue;
-      const host = SITE.host(el);
-      if (!host || seen.has(host)) continue;
-      seen.add(host);
-      if (!hasImage(host)) continue; // ainda carregando (ou não é card)
-      const info = SITE.info(host);
-      if (!info) continue;
+    const take = (host, info) => {
       count++;
-      if (info.id) idTitles.set(info.id, info.title);
-      if (host.dataset.vopKey === info.key) continue; // já tratado
+      if (info.id && info.idTitle !== false) idTitles.set(info.id, info.title);
+      if (host.dataset.vopKey === info.key) return; // já tratado
       if (host.dataset.vopKey) clearHost(host); // card reciclado com outro título
       host.dataset.vopKey = info.key;
       pending.set(host, info);
       if (io) io.observe(host);
       else loadCard(host);
+    };
+    for (const el of document.querySelectorAll(SITE.cardSelector)) {
+      if (el.closest(SITE.exclude) && !(SITE.keep && el.closest(SITE.keep) && !el.closest("header, nav, footer"))) continue;
+      const host = SITE.host(el);
+      if (!host || seen.has(host)) continue;
+      seen.add(host);
+      if (!hasImage(host)) continue; // ainda carregando (ou não é card)
+      if (SITE.late && SITE.late(host)) {
+        later.push(host);
+        continue;
+      }
+      const info = SITE.info(host);
+      if (!info) {
+        if (!SITE.late) later.push(host);
+        continue;
+      }
+      take(host, info);
+    }
+    // 2ª passada: card cujo nome bom vem de outro card com o mesmo id
+    // (carrossel do topo da Disney+, que fica antes das fileiras na página)
+    if (later.length && (SITE.late || idTitles.size !== titlesBefore)) {
+      for (const host of later) {
+        const info = SITE.info(host);
+        if (info) take(host, info);
+      }
     }
     if (count !== lastCount) {
       lastCount = count;
@@ -1030,7 +1208,7 @@
       delete root.dataset.vopDetail; // tenta de novo na próxima varredura
       return;
     }
-    const s = res.value;
+    const s = visible(res.value);
     if (res.provisional) {
       const n = detailRetries.get(d.key) || 0;
       if (n < RETRY_DELAYS.length) {
@@ -1164,6 +1342,7 @@
       delete el.dataset.vopCritics;
       delete el.dataset.vopAudience;
       delete el.dataset.vopNone;
+      delete el.dataset.vopSrc;
       el.classList.remove("vop-dim", "vop-hide");
     });
   }
@@ -1188,17 +1367,63 @@
   }
 
   function syncEnabled() {
-    if (settings[SITE.settingKey] !== false) start();
+    if (settings[SITE.settingKey] !== false && !settings.paused) start();
     else stop();
+  }
+
+  // Lista de escondidos: storage.local (v5). Até a v4 ficava no sync, que
+  // estoura com ~195 títulos da Disney+: migra uma vez.
+  function loadHidden(cb) {
+    const done = (list) => {
+      hiddenList = Array.isArray(list) ? list : [];
+      cb();
+    };
+    try {
+      chrome.storage.local.get(HIDDEN_KEY, (loc) => {
+        const list = (loc && loc[HIDDEN_KEY]) || [];
+        chrome.storage.sync.get({ hidden: [] }, (old) => {
+          const legacy = (old && Array.isArray(old.hidden) && old.hidden) || [];
+          if (!legacy.length) return done(list);
+          const merged = [...new Set([...list, ...legacy])];
+          chrome.storage.local.set({ [HIDDEN_KEY]: merged });
+          if (chrome.storage.sync.remove) chrome.storage.sync.remove("hidden");
+          done(merged);
+        });
+      });
+    } catch (e) {
+      done([]);
+    }
   }
 
   chrome.storage.sync.get(DEFAULT_SETTINGS, (stored) => {
     settings = { ...DEFAULT_SETTINGS, ...(stored || {}) };
-    syncEnabled();
+    loadHidden(syncEnabled);
   });
+
+  // Popup pergunta o estado desta aba (quantos cards, quantos com nota do RT).
+  try {
+    chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+      if (!msg || msg.type !== "vop:status") return false;
+      const hosts = document.querySelectorAll("[data-vop-key]");
+      let scored = 0;
+      let rt = 0;
+      hosts.forEach((h) => {
+        if (h.dataset.vopSrc) scored++;
+        if (h.dataset.vopSrc === "rt") rt++;
+      });
+      sendResponse({ ok: true, site: SITE.id, enabled, paused: !!settings.paused, cards: hosts.length, scored, rt });
+      return false;
+    });
+  } catch (e) {
+    /* sem canal de mensagens */
+  }
 
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === "local") {
+      if (changes[HIDDEN_KEY]) {
+        hiddenList = changes[HIDDEN_KEY].newValue || [];
+        refreshVisible();
+      }
       if (changes["vop:clearedAt"]) return resetAll();
       if (changes["vop:updatedAt"]) refreshVisible(); // uma nota mudou em segundo plano
       return;
@@ -1209,7 +1434,7 @@
     }
     if (changes.badgeSize || changes.badgePosition) refreshBadgeClasses();
     if (changes.dimThreshold || changes.dimMetric || changes.dimAction || changes.dimUnrated) applyDimAll();
-    if (changes.showMissing || changes.hidden) refreshVisible();
-    if (changes[SITE.settingKey]) syncEnabled();
+    if (changes.showMissing || changes.scores || changes.showFallback) refreshVisible();
+    if (changes[SITE.settingKey] || changes.paused) syncEnabled();
   });
 })();

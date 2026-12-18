@@ -200,7 +200,7 @@ D6 Ordem: recomendo F0 -> F1 -> F2 -> F3.1/F3.2 -> F4 -> resto de F3 -> F5. Se a
 
 <protocolo_de_retomada>
 1. Ler ABOUT ME/ (regra do Bruno) e este arquivo inteiro.
-2. `cd OUTPUTS/vale-o-play && git status && git log -3` e `cd tests && npm install && npm test` (esperado: 49+ passando).
+2. `cd OUTPUTS/vale-o-play && git status && git log -3` e `cd tests && npm install && npm test` (esperado: 83+ passando).
 3. Conferir <progresso> abaixo e perguntar ao Bruno as decisões D ainda abertas da fase que vai começar (AskUserQuestion, no máx 4 por vez).
 4. Apresentar o recorte da sessão em linguagem de produto (o que ele vai ver de diferente) e esperar OK.
 5. Implementar em commits pequenos por item (mensagem "F2.1: ..."). Toda mudança de lógica de nota: teste novo + subir CACHE_VERSION + rodar benchmark (quando F1.3 existir) e anotar antes/depois aqui.
@@ -211,8 +211,8 @@ Invariantes que não podem quebrar: nenhuma nota errada nova (preferir sem nota)
 <progresso>
 Legenda: [x] feito e coberto por teste offline | [~] feito, falta validar ao vivo | [-] descartado ou adiado | [ ] aberto
 Implementado na v4.0.0 (2026-11-17). Nada de RT/Wikidata/TMDB/Algolia foi chamado ao vivo na implementação (shell sem rede); validar com tests/health.js e tests/bench/run.js no Mac.
-F0.1 [~] health.js com User-Agent próprio, status por fonte e RT bloqueado vira aviso. Causa real das 3 falhas do Actions segue sem leitura (log exige login).
-F0.2 [-] loja e distribuição fora do escopo por ora (uso pessoal). vale-o-play-store.zip está desatualizado (3.1.0).
+F0.1 [x] dez/2026: 2 causas. Wikidata devolvia 429 porque o health.js se passava por Chrome (desde a 1ª execução, out/2026); RT renomeou score -> scorePercent no media-scorecard-json (visto desde 09/11/2026). Corrigido na 4.0.1; Wikidata fora do ar ou limitando vira aviso.
+F0.2 [-] loja e distribuição fora do escopo por ora (uso pessoal). Zips gerados por scripts/build.sh (v5.0).
 F0.3 [x] plano em docs/.
 F1.1 [x] via e miss em cada entrada de cache e na resposta do getScore.
 F1.2 [x] vop:stats e vop:misses locais; popup mostra cobertura e copia a lista de títulos sem RT.
@@ -222,15 +222,25 @@ F2.1 [x] F2.2 [x] F2.3 [x] F2.4 [x] F2.5 [x] F2.6 [x]
 F3.1 [x] F3.2 [x] (overrides.json + correção do usuário em vop:ovr, pelo cartão) F3.3 [x] F3.4 [x] (Disney+ por entity-UUID, P13902; ids antigos P7595/P7596)
 F3.5 [x] (tipo da Netflix pelo JSON-LD da página pública; Disney+ ano/tipo pelo detalhe)
 F3.6 [-] não feito (precisa olhar HTML real de séries sem audiência)
-F3.7 [~] mapas por script local (scripts/gerar-mapas.js), não por workflow. Rodar uma vez no Mac.
+F3.7 [x] v5.0: mapas gerados e no pacote (23.869 Netflix, 4.548 Disney+, com ano por P577/P580). Atualizar com `bash scripts/build.sh --mapas` antes de cada versão; sem workflow automático (commit de robô no main não compensa: código fora do mapa cai no Wikidata ao vivo).
 F3.8 [-] não feito (teste de 1 chamada ao índice precisa de rede)
 F4.1 [x] F4.2 [x] F4.3 [x] F4.5 [x] F4.6 [x] F4.7 [x]
-F4.4 [~] billboard da Netflix por heurística (sem login não deu pra ver o DOM real); herói da Disney+ idem. Ligar localStorage valeoplay:debug pra ver o que a detecção achou.
+F4.4 [~] billboard da Netflix por heurística (sem login não deu pra ver o DOM real). Herói da Disney+ [x] na v5.0: carrossel do topo conferido logado (nome pelo id de outro card, ou o aria-label sem o slogan).
 F4.8 [ ] prints reais nos 4 cantos x 3 tamanhos
 F4.9 [-] só se o Performance do Chrome mostrar varredura acima de ~8 ms
 F5 [-] loja e distribuição, fora do escopo
+F6 (v5.0, 2026-12-17): subpáginas e migração do Wikidata
+F6.1 [x] Disney+ lido logado (home, Filmes, Séries, Originais, busca, detalhe): nome só no aria-label nas grades, com selo/marca/classificação/ano colados. parseDisneyAria tira tudo isso, pega o ano ("Lançamento em AAAA") e o tipo (selo de filme/série; página Filmes/Séries). Pula ao vivo, esporte, playlist e episódio. Continuar assistindo vira o nome da série.
+F6.2 [x] badge no quadro da capa (posterFrame), não no card inteiro: na busca da Disney+ e nas páginas públicas da Netflix o nome fica embaixo da capa.
+F6.3 [~] Netflix sem acesso logado: páginas públicas (a[data-uia="titleId-ID"], "Go to Nome") conferidas ao vivo; "Títulos semelhantes" do detalhe e id pelo data-ui-tracking-context implementados pelo formato conhecido, sem teste ao vivo.
+F6.4 [x] Wikidata: query-next primeiro, query.wikidata.org de reserva até 30/06/2027; consulta em UNION por propriedade (a antiga estoura a memória do servidor novo). Health testa os dois servidores.
+F6.5 [x] popup novo: estado da aba (capas, % RT), pausa + atalho Alt+Shift+V, quais notas (as duas/críticos/audiência), reserva IMDb/TMDB liga/desliga, filtro por controle deslizante, avançado recolhido. Escondidos em storage.local (o sync estourava em ~195 títulos), com migração.
+F6.7 [x] nomes do Wikidata em "mul" (1.310 de 23.869 títulos da Netflix estavam sem nome em inglês, inclusive clássicos) e endereço renomeado no RT aceito pelo índice quando nome, tipo e ano batem.
+F6.6 [x] política de privacidade e ficha da loja revisadas (página pública da Netflix, código da Disney+, estatísticas locais, prazos, issue pública).
 Benchmark (preencher a cada rodada): data | versão | % RT | % 2 notas | RT_alcançável | erradas | p50 | p90 | pedidos
 2026-10-21 | 3.2.0 | 92,6 | 83,4 | n/d | 5 | 2,2 s | 7,2 s | 1.400 (fonte: README, não reproduzido)
+2026-12-17 | 4.0.1 | 84,9 | 77,2 | n/d | 8 | n/d | n/d | 3.258 (amostra nova: 623 títulos TMDB, só nome)
+2026-12-17 | 5.0.0 | 85,1 | 76,9 | n/d | 2 | n/d | n/d | 1.269 (mesma amostra, com código do card e ano/tipo da Disney+)
 </progresso>
 
 </plano_vale_o_play>

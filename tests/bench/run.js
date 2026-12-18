@@ -18,7 +18,10 @@ const path = require("path");
 const { loadBackground } = require("../load-background");
 
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
-const realFetch = (url, init = {}) => fetch(url, { ...init, headers: { "User-Agent": UA, ...(init.headers || {}) } });
+// o Wikidata recusa (429) script que se passa por navegador: lá, diz o que é
+const UA_WIKIDATA = "ValeOPlay-bench/5.0 (browser extension benchmark)";
+const uaFor = (url) => (/(^|\.)wikidata\.org$/.test(new URL(url).host) ? UA_WIKIDATA : UA);
+const realFetch = (url, init = {}) => fetch(url, { ...init, headers: { "User-Agent": uaFor(url), ...(init.headers || {}) } });
 const rtPath = (url) => String(url || "").replace("https://www.rottentomatoes.com/", "").replace(/\/+$/, "");
 
 async function main() {

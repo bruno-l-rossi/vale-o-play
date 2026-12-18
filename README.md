@@ -6,28 +6,37 @@ Título aclamado ganha destaque: 🏆 e borda dourada quando críticos e audiên
 
 Onde aparece:
 
-- **Netflix**: home, gêneros, busca, Minha lista, Top 10, Continuar assistindo, no preview do hover e no detalhe do título (as notas em tamanho grande logo acima da sinopse).
-- **Disney+**: fileiras da home e das coleções, busca, "Você também pode gostar" e a página de detalhe do título (as notas logo abaixo do ano e das temporadas).
+- **Netflix**: home, Séries, Filmes, Bombando, gêneros, busca, Minha lista, Top 10, Continuar assistindo, perfil infantil, preview do hover, detalhe do título (as notas em tamanho grande logo acima da sinopse, e badge nos "Títulos semelhantes") e as páginas públicas sem login (`/br/title/...`, `/br/browse/genre/...`).
+- **Disney+**: home (fileiras e carrossel do topo), Filmes, Séries, Originais, abas de marca (Disney, Hulu, Marvel...), busca, Continuar assistindo, "Sugestões" e a página de detalhe do título (as notas logo abaixo do ano e das temporadas). Ao vivo, esportes, playlists e episódios ficam de fora.
 
-Instalou, abriu a Netflix ou a Disney+, funcionou: as chaves de API já vêm embutidas. Toda configuração é opcional, no menu da extensão: em quais sites mostrar, tamanho das notas (pequeno, médio ou grande), canto da capa, traço quando não há nota, filtro de qualidade (corte, qual nota usar: críticos, audiência ou a menor das duas, esmaecer ou esconder a capa, e se vale pra título sem nota), títulos escondidos, a cobertura dos seus últimos dias (quantos títulos vieram do RT, do IMDb ou ficaram sem nota, e por quê), a legenda dos ícones e um botão pra limpar o cache de notas (as abas abertas se atualizam sozinhas; suas correções e estatísticas ficam).
+Instalou, abriu a Netflix ou a Disney+, funcionou: as chaves de API já vêm embutidas. Toda configuração é opcional, no menu da extensão:
+
+- **Estado da aba** no topo: quantas capas da tela já têm nota e quantas vieram do RT, com o botão **Pausar** (atalho **Alt+Shift+V**, que dá pra trocar em `chrome://extensions/shortcuts`).
+- **Mostrar notas em**: Netflix, Disney+.
+- **Notas**: críticos e audiência, só críticos ou só audiência (se a escolhida não existir, aparece a outra); usar ou não IMDb/TMDB quando o RT não tem nota; traço quando não há nota.
+- **Aparência**: tamanho (P, M, G) e canto da capa.
+- **Filtro de qualidade**: um controle deslizante de 5% em 5% (0 desliga), qual nota usar (críticos, audiência ou a menor das duas), esmaecer ou esconder a capa, e se vale pra título sem nota.
+- Recolhidos: cobertura dos últimos 14 dias (quantos vieram do RT, do IMDb ou ficaram sem nota, e por quê), títulos escondidos, legenda e o Avançado (limpar cache, zerar estatísticas, avisar um problema).
+
+As abas abertas aplicam as mudanças na hora, sem recarregar.
 
 Estados do badge: um ponto pulsando se a nota demorar mais de meio segundo; badge levemente translúcido quando é uma nota provisória (o RT não respondeu e a extensão tenta de novo em 30 s, 2 min e 10 min); um ↻ clicável se a busca falhou; e, se você ligar a opção, um traço "–" nos títulos sem nota.
 
 ## Instalação
 
-1. Baixe o código: na página [github.com/bruno-l-rossi/vale-o-play](https://github.com/bruno-l-rossi/vale-o-play), clique no botão verde **Code** → Download ZIP, e descompacte. (Ou use o `vale-o-play.zip` desta pasta.)
+1. Baixe o código: na página [github.com/bruno-l-rossi/vale-o-play](https://github.com/bruno-l-rossi/vale-o-play), clique no botão verde **Code** → Download ZIP, e descompacte. (Ou gere o pacote com `bash scripts/build.sh` e descompacte o `vale-o-play.zip`.)
 2. Abra `chrome://extensions` no Chrome.
 3. Ative o **Modo do desenvolvedor** (canto superior direito).
 4. Clique em "Carregar sem compactação" e selecione a pasta descompactada (`vale-o-play`).
 5. Abra a Netflix ou a Disney+. Os badges aparecem um ou dois segundos depois que a página carrega.
 
-Atualizando de uma versão antiga: em `chrome://extensions`, clique no ícone de recarregar (↻) do card do Vale o Play? e recarregue a aba da Netflix. O cache antigo é descartado sozinho.
+Atualizando de uma versão antiga: em `chrome://extensions`, clique no ícone de recarregar (↻) do card do Vale o Play? e recarregue a aba da Netflix ou da Disney+. O cache antigo é descartado sozinho, e a lista de títulos escondidos migra pro armazenamento local (o do Chrome Sync estourava com uns 195 títulos).
 
 ## De onde vem a nota
 
 0. **Correção manual**: se você corrigiu o título pelo cartão (ou ele está em `overrides.json`), a página indicada vale e nada mais é consultado.
 0. **Disney+, pelo código do título**: o card traz `entity-<uuid>` no link; o Wikidata (propriedade P13902, e P7595/P7596 pros códigos antigos) liga isso direto ao RT, igual à Netflix. Se o Wikidata aponta uma página do outro tipo (minissérie guardada como filme no RT, por exemplo) e o vínculo é pelo IMDb id, ela é aceita.
-0. **Netflix, pelo código do título**: todo card da Netflix tem o código do título no link (`/browse?jbv=81040344`). O Wikidata, a base aberta da Wikipédia, liga esse código direto à página do RT (81040344 → `tv/squid_game`). É o caminho mais rápido e mais certeiro: não depende do nome, então não confunde homônimos nem remakes. Na medição, 7 em cada 10 títulos da Netflix foram resolvidos assim; os outros seguem pelo nome, nos passos abaixo. Se existir `data/nf-map.json` / `data/dp-map.json` (ver "Mapas offline"), o código é procurado ali antes de ir ao Wikidata. Pros títulos que seguem pelo nome, a extensão lê o tipo (filme ou série) na página pública do título da Netflix, pra não casar com um homônimo do tipo errado.
+0. **Netflix, pelo código do título**: todo card da Netflix tem o código do título no link (`/browse?jbv=81040344`). O Wikidata, a base aberta da Wikipédia, liga esse código direto à página do RT (81040344 → `tv/squid_game`). É o caminho mais rápido e mais certeiro: não depende do nome, então não confunde homônimos nem remakes. Desde a v5 a extensão já vem com esse mapa dentro (`data/nf-map.json`, 23.869 títulos da Netflix; `data/dp-map.json`, 4.548 códigos da Disney+), então a maioria dos cards nem consulta o Wikidata. Código que não está no mapa vai ao Wikidata ao vivo; os demais seguem pelo nome, nos passos abaixo. Pros títulos que seguem pelo nome, a extensão lê o tipo (filme ou série) na página pública do título da Netflix, pra não casar com um homônimo do tipo errado.
 1. **TMDB (The Movie Database)** casa o nome que o streaming mostra (em português) com a obra certa. Cada candidato ganha pontos por nome exato (no título em português, no original ou no inglês), ano e tipo quando a página informa, e número de votos. Só passa quem tem confiança alta, então "Marvel" não vira "Ms. Marvel" e um homônimo obscuro não rouba o lugar da série famosa.
    Quando o TMDB não acha o nome do card, a extensão tenta variantes: sem ano entre parênteses, sem "Temporada N", sem "O Filme", sem prefixo de estúdio ("Marvel Studios'", "Disney/Pixar") e, por último, só o trecho antes de ":" (essa só vale se o título está no catálogo do serviço).
 2. **Homônimos** (o filme "Animal Kingdom" e a série "Animal Kingdom", ou "Doctor Who" de 2005 e o de 2024): quando dois candidatos empatam, a extensão pergunta ao TMDB qual deles está de fato no catálogo da Netflix ou da Disney+ no Brasil e fica com esse.
@@ -40,9 +49,22 @@ Atualizando de uma versão antiga: em `chrome://extensions`, clique no ícone de
 6. **Reserva**: só quando o RT não tem nota nenhuma do título, o **OMDb** devolve a nota do IMDb (⭐), exigindo pelo menos 500 votos.
 7. **Último recurso**: a nota de usuários do TMDB (★), exigindo pelo menos 20 votos.
 
-### Quanto acerta (medição de outubro de 2026, versão 3.2)
+### Quanto acerta (medição de dezembro de 2026, versão 5.0)
 
-As tabelas abaixo são da v3.2. A v4.0 ainda não foi medida ao vivo; pra medir, use o bench (ver "Testes") e anote o resultado aqui.
+623 títulos reais dos catálogos da Netflix e da Disney+ no Brasil (TMDB, páginas 1 a 35 por popularidade, filmes e séries), sem cache, em lotes de 25 como a página pede. "v4.0.1" e "v5 só nome" mandam só o nome do card; "v5 como o card manda" manda também o código do título (Netflix sempre; Disney+ quando o Wikidata conhece) e, na Disney+, o ano e o tipo que as grades mostram.
+
+| | v4.0.1 | v5 só nome | v5 como o card manda |
+|---|---|---|---|
+| Nota do Rotten Tomatoes | 84,9% | 85,1% | **85,1%** |
+| Rotten Tomatoes com críticos e audiência | 77,2% | 77,0% | **76,9%** |
+| Obra errada (ano casado a mais de 2 anos do real) | 8 | 8 | **2** (só Netflix pelo nome; com o código, zero) |
+| Pedidos de rede | 3.258 | 3.235 | **1.269** (−61%) |
+| Pedidos ao TMDB | 1.753 | 1.752 | **480** (−73%) |
+| Tempo da rodada | 384 s | 360 s | **208 s** |
+
+A nota do RT quase não sobe porque bateu no teto: dos 93 títulos que ficam fora, conferidos no próprio RT, só 9 têm nota lá (homônimos de outro ano, que a extensão recusa de propósito). O resto o RT não tem ou não avaliou. O ganho da v5 está em chegar na nota certa com menos da metade dos pedidos, o que também deixa o RT menos propenso a segurar o ritmo. 73% dos títulos da Netflix e 70% dos da Disney+ da amostra estão no mapa do pacote e vão direto pra página do RT, sem TMDB nem Wikidata.
+
+Medições anteriores (v3.x, outubro de 2026):
 
 458 títulos reais dos catálogos da Netflix e da Disney+ no Brasil, pelo nome em português que aparece no card (222 dos mais populares e 236 da parte menos popular do catálogo):
 
@@ -96,15 +118,21 @@ Pra desligar: `localStorage.removeItem("valeoplay:debug")`.
 
 Pra saber **por que** um título ficou sem nota do RT: o popup mostra o resumo dos últimos dias (por motivo: `rt_absent` o RT não tem o título; `no_tmdb_match` o TMDB não achou; `rt_no_score` página sem avaliações; `transient` o RT não respondeu) e o botão "Copiar títulos sem nota do RT" copia a lista (site, título, fonte, motivo, código). O estado fica só no seu navegador (`chrome.storage.local`, chaves `vop:`), nada sai da máquina.
 
-A billboard da Netflix (o título grande do topo) e o herói da Disney+ são detectados por heurística, porque o DOM deles só aparece logado. Se a linha de notas não aparecer lá, ligue o debug e ajuste `NETFLIX.hero()` / `DISNEY.details()` no `content.js`.
+A billboard da Netflix (o título grande do topo) é detectada por heurística, porque o DOM dela só aparece logado. Se a linha de notas não aparecer lá, ligue o debug e ajuste `NETFLIX.hero()` no `content.js`.
 
-### Mapas offline (opcional)
+### Mapas offline
+
+`data/nf-map.json` e `data/dp-map.json` (código do título → página do RT, nome em inglês e ano de estreia) vão no pacote. Pra atualizar antes de uma versão nova:
 
 ```bash
-node scripts/gerar-mapas.js
+bash scripts/build.sh --mapas
 ```
 
-Consulta o Wikidata e grava `data/nf-map.json` e `data/dp-map.json` (código do título → página do RT). A extensão lê esses arquivos antes de consultar o Wikidata ao vivo. Rode uma vez, recarregue a extensão e repita de vez em quando. Sem os arquivos, tudo funciona igual, só com mais consultas.
+Isso consulta o Wikidata (uns 20 segundos), regrava os mapas e gera os dois zips. Sem `--mapas`, só gera os zips com os mapas que já estão na pasta.
+
+### Wikidata: servidor novo
+
+O Wikidata está trocando o serviço de consultas: o antigo (`query.wikidata.org`) perde desempenho a partir de fevereiro de 2027 e sai do ar em 30/06/2027. A extensão já consulta primeiro o novo (`query-next.wikidata.org`) e usa o antigo como reserva. A consulta foi reescrita com um bloco por propriedade (`UNION`), porque a forma antiga, com o predicado numa variável, estoura a memória do servidor novo. Quando o antigo sair do ar, é só tirar a segunda linha de `WIKIDATA_ENDPOINTS` no `background.js`; até lá a checagem semanal avisa se um dos dois parar.
 
 ### Correções manuais
 
@@ -117,11 +145,11 @@ Pelo cartão do badge ("Corrigir pelo link do RT") ou editando `overrides.json` 
 O repositório tem duas rotinas no GitHub Actions (pasta `.github/workflows`):
 
 - **Testes**: roda os testes automáticos a cada envio pro GitHub.
-- **Checagem semanal**: toda segunda de manhã, roda a extensão contra os serviços de verdade (Rotten Tomatoes, índice de busca do RT, Wikidata e TMDB) com 18 títulos conhecidos. Se o RT mudar a página, trocar a chave pública do índice ou o casamento começar a errar, a rotina falha e o GitHub manda um e-mail pra você. Dá pra rodar na hora pela aba **Actions** → **Checagem semanal** → **Run workflow**. Também roda no computador com `node tests/health.js` (mostra o status de cada fonte; se o RT recusar a sua rede, vira aviso, não falha).
+- **Checagem semanal**: toda segunda de manhã, roda a extensão contra os serviços de verdade (Rotten Tomatoes, índice de busca do RT, os dois servidores do Wikidata e TMDB) com 18 títulos conhecidos. Se o RT mudar a página, trocar a chave pública do índice ou o casamento começar a errar, a rotina falha e o GitHub manda um e-mail pra você. Dá pra rodar na hora pela aba **Actions** → **Checagem semanal** → **Run workflow**. Também roda no computador com `node tests/health.js` (mostra o status de cada fonte; se o RT recusar a sua rede ou o Wikidata estiver fora do ar ou limitando pedidos, vira aviso, não falha).
 
 ### Testes automáticos
 
-A pasta `tests/` tem testes automáticos dos dois scripts, com o HTML no formato real da Netflix, da Disney+ e do RT (capturado em outubro de 2026). Precisa de Node 18 ou mais novo:
+A pasta `tests/` tem testes automáticos dos dois scripts, com o HTML no formato real da Netflix, da Disney+ e do RT (capturado entre outubro e dezembro de 2026; os rótulos da Disney+ foram conferidos logado na home, Filmes, Séries, Originais, busca e detalhe). Precisa de Node 18 ou mais novo:
 
 ```bash
 cd tests
@@ -148,7 +176,7 @@ Se o RT recusar a rede, `RT_alcancavel_pct` cai e o resultado diz mais da rede d
 
 ## Publicação (nota pra quem mantém)
 
-Uso pessoal por enquanto: a distribuição é por este repositório, e o `vale-o-play-store.zip` está desatualizado (é da 3.1.0; refazer antes de qualquer publicação). Pra instalação de 1 clique, sem Modo do desenvolvedor, o caminho é a Chrome Web Store: conta de desenvolvedor (taxa única de US$5) e revisão do Google, que costuma levar de 1 a 3 dias. Dá pra publicar como "não listado", aí só instala quem tem o link. O pacote pronto pra loja é o `vale-o-play-store.zip` (sem testes nem arquivos da loja); os textos estão em `store/ficha-da-loja.md`.
+Uso pessoal por enquanto: a distribuição é por este repositório. Os zips não vão pro GitHub (estão no `.gitignore`); gere com `bash scripts/build.sh` antes de instalar ou publicar. Pra instalação de 1 clique, sem Modo do desenvolvedor, o caminho é a Chrome Web Store: conta de desenvolvedor (taxa única de US$5) e revisão do Google, que costuma levar de 1 a 3 dias. Dá pra publicar como "não listado", aí só instala quem tem o link. O pacote pronto pra loja é o `vale-o-play-store.zip` (sem testes nem arquivos da loja); os textos estão em `store/ficha-da-loja.md`.
 
 ## Arquivos
 
@@ -158,9 +186,11 @@ Uso pessoal por enquanto: a distribuição é por este repositório, e o `vale-o
 | `content.js` | Roda na Netflix e na Disney+: acha os cards, o detalhe e o billboard, pendura badges, estados, cartão de origem, filtro e linha de notas |
 | `icons.js` | Ícones SVG próprios (tomate, pipoca, troféu), usados pela página e pelo popup |
 | `background.js` | Casa no TMDB, acha o título no RT (Wikidata + índice de busca do RT), lê as notas, reserva no OMDb/TMDB, cache e fila |
-| `popup.html` / `popup.js` | Menu da extensão: sites, tamanho, posição, filtro, cobertura, escondidos, legenda e limpar cache |
+| `popup.html` / `popup.js` | Menu da extensão: estado da aba, pausa, sites, quais notas, reserva, aparência, filtro, cobertura, escondidos, legenda e avançado |
 | `overrides.json` | Correções manuais fixas (título → página do RT) |
-| `scripts/gerar-mapas.js` | Gera `data/nf-map.json` e `data/dp-map.json` a partir do Wikidata |
+| `data/` | Mapas offline: código da Netflix/Disney+ → página do RT, nome e ano |
+| `scripts/gerar-mapas.js` | Gera os mapas de `data/` a partir do Wikidata |
+| `scripts/build.sh` | Gera `vale-o-play.zip` e `vale-o-play-store.zip` (com `--mapas`, atualiza os mapas antes) |
 | `tools/` | Bench dentro da extensão (`bench.html`, `bench.js`) e a lista de títulos |
 | `docs/PLANO-MELHORIAS.md` | Plano de melhorias por fases, com o progresso marcado |
 | `styles.css` | Visual do badge, estados, cartão, linha de notas e filtro |
@@ -168,6 +198,8 @@ Uso pessoal por enquanto: a distribuição é por este repositório, e o `vale-o
 
 ## Histórico
 
+- **5.0.0** (dez/2026): notas nas subpáginas da Disney+ (Filmes, Séries, Originais, abas de marca, busca, carrossel do topo, Continuar assistindo): os rótulos foram conferidos logado e a extensão agora lê o nome, o ano e o tipo do card no meio de selos ("Selo de novo filme", "Número 4", "Hulu Original Series"); antes essas páginas ficavam sem nota. Netflix: páginas públicas, "Títulos semelhantes" no detalhe e cards sem link. Badge no quadro da capa, fora do texto. Mapas offline no pacote (23.869 códigos da Netflix, 4.548 da Disney+), com nome em inglês e ano. Wikidata no servidor novo (query-next) com o antigo de reserva, consulta reescrita, nomes em "mul" lidos; endereço renomeado no RT aceito pelo índice. Resultado: 61% menos pedidos e obra errada de 8 pra 2 na medição. Popup novo: estado da aba, pausa com Alt+Shift+V, quais notas mostrar, reserva IMDb/TMDB opcional, filtro deslizante. Escondidos no armazenamento local (o sync estourava em ~195 títulos). Política de privacidade revisada. `scripts/build.sh` gera os zips.
+- **4.0.1** (dez/2026): o RT renomeou o campo da nota na página do título (`score` virou `scorePercent`) e a extensão tinha parado de ler as notas de lá; volta a ler, nos dois formatos. Ano do título pela data de estreia quando o cabeçalho do RT não traz. Checagem semanal corrigida: se identifica pro Wikidata, que recusava o pedido, e trata limite de ritmo como aviso.
 - **4.0.0** (nov/2026): a nota do RT passa a ser usada sempre que ele a tem, e o plano B/C só entra quando o RT realmente não tem. Falha temporária do RT vira reserva provisória de 10 minutos que se refaz sozinha (antes valia 1 dia); a página recebe a nota nova quando ela chega em segundo plano; reserva com validade pela idade do título. Disney+ pelo código do título (Wikidata P13902); Netflix com tipo (filme/série) lido da página pública; variantes de nome quando o TMDB não casa; endereço do Wikidata de outro tipo aceito quando o vínculo é pelo IMDb id; detalhe refaz o casamento com ano e tipo. Limite de pedidos por host e disjuntor do RT; cache em duas camadas (mapa + nota por página). Interface: ícones SVG próprios, estados do badge, cartão de origem com corrigir/esconder/avisar, nota na billboard da Netflix, selo "IMDb 7,8", acessibilidade por teclado e leitor de tela, filtro por tipo de nota com opção de esconder, popup com cobertura e legenda. Diagnóstico local (`via` e motivo por título), bench, mapas offline e correções manuais. Billboard da Netflix e herói da Disney+ sem teste ao vivo (detecção por heurística).
 - **3.2.0** (out/2026): na Netflix, a nota vem pelo código do título no card (Wikidata), sem depender do nome: zero homônimo errado na Netflix na medição, e 7 em cada 10 títulos da Netflix sem passar pelo TMDB. Consultas em lote (Wikidata e índice do RT). Cache pela idade do título e nota vencida mostrada na hora enquanto atualiza. Página duplicada no RT (ex.: "X-Men" com e sem ano) não esconde mais a nota. Checagem semanal automática no GitHub e testes a cada envio.
 - **3.1.0** (out/2026): mais títulos com nota do RT (de 89,5% pra 92,6%) e muito mais com as duas notas (de 71,4% pra 83,4%), medido em 458 títulos reais. Endereço exato do RT pelo Wikidata; índice de busca do próprio RT com apelidos em português; nomes alternativos dos EUA/RU; nota de críticos de série longa pela média das temporadas (com asterisco); desempate de homônimos pelo catálogo do serviço no Brasil; correção de filme e série com o mesmo endereço curto no RT; OMDb quase não é mais chamado.

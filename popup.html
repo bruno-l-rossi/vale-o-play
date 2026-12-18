@@ -3,163 +3,200 @@
 <head>
   <meta charset="UTF-8" />
   <style>
+    :root { --red: #e50914; --green: #46d369; --line: #2c2c2c; --muted: #8c8c8c; }
+    * { box-sizing: border-box; }
     body {
-      width: 280px;
+      width: 320px;
       margin: 0;
-      padding: 14px 16px;
+      padding: 12px 14px 10px;
       background: #141414;
       color: #fff;
-      font-family: "Netflix Sans", Helvetica, Arial, sans-serif;
-      font-size: 13px;
+      font: 13px/1.35 "Netflix Sans", Helvetica, Arial, sans-serif;
     }
-    h1 {
-      display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      margin: 0 0 12px;
-      font-size: 15px;
-    }
-    h1 span { color: #e50914; }
-    h1 small { font-size: 10px; font-weight: 400; color: #777; }
-    fieldset {
-      border: 1px solid #333;
-      border-radius: 6px;
-      margin: 0 0 12px;
-      padding: 8px 10px 10px;
-    }
-    legend {
-      padding: 0 4px;
-      font-size: 11px;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: #aaa;
-    }
-    label {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      padding: 4px 2px;
-      cursor: pointer;
-      border-radius: 4px;
-    }
-    label:hover { background: #222; }
-    input[type="radio"],
-    input[type="checkbox"] { accent-color: #e50914; margin: 0; }
-    select {
-      width: 100%;
-      margin-top: 4px;
-      padding: 5px 6px;
-      background: #222;
-      color: #fff;
-      border: 1px solid #444;
-      border-radius: 4px;
-      font-size: 13px;
-    }
-    .hint { margin: 4px 0 0; font-size: 11px; color: #888; line-height: 1.4; }
-    button {
-      width: 100%;
-      margin-top: 4px;
-      padding: 7px 0;
-      background: #333;
-      color: #fff;
-      border: 1px solid #555;
-      border-radius: 4px;
-      font-size: 13px;
-      cursor: pointer;
-    }
+    h1 { display: flex; align-items: baseline; justify-content: space-between; margin: 0 0 10px; font-size: 15px; }
+    h1 span { color: var(--red); }
+    h1 small { font-size: 10px; font-weight: 400; color: #666; }
+    h2 { margin: 0 0 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: #aaa; }
+    section { padding: 10px 0; border-top: 1px solid var(--line); }
+    .hint { margin: 4px 0 0; font-size: 11px; color: var(--muted); line-height: 1.4; }
+
+    /* estado da aba */
+    .status { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; padding: 10px; margin-bottom: 10px; border-radius: 8px; background: #1f1f1f; }
+    .status b { display: block; font-size: 13px; }
+    .status .sub { font-size: 11px; color: #bbb; }
+    .dot { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: #555; vertical-align: 1px; }
+    .dot.on { background: var(--green); }
+    .dot.paused { background: #f5c518; }
+    .bar { height: 4px; margin-top: 6px; border-radius: 2px; background: #333; overflow: hidden; grid-column: 1 / -1; }
+    .bar > i { display: block; height: 100%; background: var(--green); }
+    .bar[hidden] { display: none; }
+
+    /* controles */
+    label.row { display: flex; align-items: center; gap: 8px; padding: 3px 0; cursor: pointer; }
+    input[type="checkbox"], input[type="radio"] { accent-color: var(--red); margin: 0; }
+    .inline { display: flex; gap: 14px; }
+    .seg { display: flex; border: 1px solid #444; border-radius: 6px; overflow: hidden; }
+    .seg label { flex: 1; text-align: center; cursor: pointer; }
+    .seg input { position: absolute; opacity: 0; pointer-events: none; }
+    .seg span { display: block; padding: 6px 4px; font-size: 12px; color: #ccc; }
+    .seg label + label span { border-left: 1px solid #444; }
+    .seg input:checked + span { background: var(--red); color: #fff; font-weight: 600; }
+    .seg input:focus-visible + span { outline: 2px solid #fff; outline-offset: -2px; }
+    .field { display: grid; grid-template-columns: 70px 1fr; gap: 8px; align-items: center; margin: 6px 0; }
+    .field > span { font-size: 12px; color: #bbb; }
+    .corners { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; width: 100px; padding: 4px; border: 1px solid #444; border-radius: 6px; aspect-ratio: 16 / 10; }
+    .corners label { display: flex; cursor: pointer; }
+    .corners label:nth-child(1) { justify-content: flex-start; align-items: flex-start; }
+    .corners label:nth-child(2) { justify-content: flex-end; align-items: flex-start; }
+    .corners label:nth-child(3) { justify-content: flex-start; align-items: flex-end; }
+    .corners label:nth-child(4) { justify-content: flex-end; align-items: flex-end; }
+    .corners input { position: absolute; opacity: 0; pointer-events: none; }
+    .corners span { width: 22px; height: 12px; border-radius: 3px; background: #333; }
+    .corners input:checked + span { background: var(--red); }
+    .corners input:focus-visible + span { outline: 2px solid #fff; }
+    input[type="range"] { width: 100%; accent-color: var(--red); }
+    .range-head { display: flex; justify-content: space-between; font-size: 12px; }
+    .range-head b { color: #fff; }
+    select { width: 100%; padding: 5px 6px; background: #222; color: #fff; border: 1px solid #444; border-radius: 4px; font-size: 12px; }
+    button { padding: 7px 10px; background: #333; color: #fff; border: 1px solid #555; border-radius: 6px; font-size: 12px; cursor: pointer; }
     button:hover { background: #444; }
+    button.wide { width: 100%; margin-top: 6px; }
+    button.primary { background: var(--red); border-color: var(--red); font-weight: 600; }
+    button.primary:hover { background: #f6121d; }
     button[hidden] { display: none; }
-    #status {
-      height: 14px;
-      margin-top: 6px;
-      font-size: 11px;
-      color: #46d369;
-      text-align: right;
-    }
-    .stat-row { display: flex; justify-content: space-between; padding: 2px 0; }
+
+    /* recolhíveis */
+    details { border-top: 1px solid var(--line); }
+    summary { padding: 9px 0; cursor: pointer; font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: #aaa; list-style: none; }
+    summary::-webkit-details-marker { display: none; }
+    summary::after { content: "+"; float: right; color: #666; }
+    details[open] summary::after { content: "–"; }
+    details > div { padding-bottom: 10px; }
+    .stat-row { display: flex; justify-content: space-between; padding: 2px 0; font-size: 12px; }
     .stat-row b { font-variant-numeric: tabular-nums; }
-    .bar { height: 6px; margin: 4px 0 8px; border-radius: 3px; background: #333; overflow: hidden; }
-    .bar > i { display: block; height: 100%; background: #46d369; }
     .legend { display: grid; grid-template-columns: 22px 1fr; gap: 3px 6px; align-items: center; font-size: 12px; color: #ccc; }
     .legend svg { width: 16px; height: 16px; }
-    .credit { margin: 6px 0 0; font-size: 10px; color: #666; line-height: 1.4; }
+    .chip { display: inline-block; padding: 0 4px; border-radius: 3px; background: #f5c518; color: #000; font-size: 10px; font-weight: 700; }
+    #status { height: 14px; margin-top: 4px; font-size: 11px; color: var(--green); text-align: right; }
+    .credit { margin: 4px 0 0; font-size: 10px; color: #666; line-height: 1.4; }
+    a { color: #bbb; }
   </style>
 </head>
 <body>
   <h1><span class="name">Vale o <span>Play</span>?</span><small id="version"></small></h1>
 
-  <fieldset>
-    <legend>Mostrar notas em</legend>
-    <label><input type="checkbox" name="enableNetflix" /> Netflix</label>
-    <label><input type="checkbox" name="enableDisney" /> Disney+</label>
-    <label><input type="checkbox" name="showMissing" /> Mostrar traço quando não há nota</label>
-  </fieldset>
+  <div class="status" id="tabStatus">
+    <div>
+      <b id="statusTitle"><i class="dot"></i>Abra a Netflix ou a Disney+</b>
+      <div class="sub" id="statusSub">As notas aparecem nos cards, na busca e nas páginas de gênero.</div>
+    </div>
+    <button id="pause" type="button" title="Atalho: Alt+Shift+V">Pausar</button>
+    <div class="bar" id="statusBar" hidden><i></i></div>
+  </div>
 
-  <fieldset>
-    <legend>Tamanho das notas</legend>
-    <label><input type="radio" name="badgeSize" value="small" /> Pequeno</label>
-    <label><input type="radio" name="badgeSize" value="medium" /> Médio (padrão)</label>
-    <label><input type="radio" name="badgeSize" value="large" /> Grande</label>
-  </fieldset>
+  <section>
+    <h2>Mostrar notas em</h2>
+    <div class="inline">
+      <label class="row"><input type="checkbox" name="enableNetflix" /> Netflix</label>
+      <label class="row"><input type="checkbox" name="enableDisney" /> Disney+</label>
+    </div>
+  </section>
 
-  <fieldset>
-    <legend>Posição na capa</legend>
-    <label><input type="radio" name="badgePosition" value="top-left" /> Superior esquerdo (padrão)</label>
-    <label><input type="radio" name="badgePosition" value="top-right" /> Superior direito</label>
-    <label><input type="radio" name="badgePosition" value="bottom-left" /> Inferior esquerdo</label>
-    <label><input type="radio" name="badgePosition" value="bottom-right" /> Inferior direito</label>
-  </fieldset>
+  <section>
+    <h2>Notas</h2>
+    <div class="seg" role="radiogroup" aria-label="Quais notas do Rotten Tomatoes mostrar">
+      <label><input type="radio" name="scores" value="both" /><span>As duas</span></label>
+      <label><input type="radio" name="scores" value="critics" /><span>Críticos</span></label>
+      <label><input type="radio" name="scores" value="audience" /><span>Audiência</span></label>
+    </div>
+    <label class="row" style="margin-top: 6px"><input type="checkbox" name="showFallback" /> Usar IMDb ou TMDB quando o RT não tem nota</label>
+    <label class="row"><input type="checkbox" name="showMissing" /> Mostrar traço quando não há nota</label>
+  </section>
 
-  <fieldset>
-    <legend>Filtro de qualidade</legend>
-    <select id="dimThreshold" aria-label="Corte do filtro">
-      <option value="off">Desligado (padrão)</option>
-      <option value="40">Abaixo de 40%</option>
-      <option value="50">Abaixo de 50%</option>
-      <option value="60">Abaixo de 60%</option>
-      <option value="70">Abaixo de 70%</option>
-      <option value="80">Abaixo de 80%</option>
-    </select>
-    <select id="dimMetric" aria-label="Nota usada no filtro">
-      <option value="auto">Nota principal (críticos)</option>
-      <option value="critics">Só críticos</option>
-      <option value="audience">Só audiência</option>
-      <option value="min">A menor das duas</option>
-    </select>
-    <select id="dimAction" aria-label="O que fazer com a capa">
-      <option value="dim">Esmaecer a capa</option>
-      <option value="hide">Esconder a capa</option>
-    </select>
-    <label><input type="checkbox" name="dimUnrated" /> Aplicar também a títulos sem nota</label>
-    <p class="hint">IMDb e TMDB contam como porcentagem (7,0 = 70%). Passar o mouse numa capa esmaecida devolve as cores.</p>
-  </fieldset>
+  <section>
+    <h2>Aparência</h2>
+    <div class="field">
+      <span>Tamanho</span>
+      <div class="seg" role="radiogroup" aria-label="Tamanho das notas">
+        <label><input type="radio" name="badgeSize" value="small" /><span>P</span></label>
+        <label><input type="radio" name="badgeSize" value="medium" /><span>M</span></label>
+        <label><input type="radio" name="badgeSize" value="large" /><span>G</span></label>
+      </div>
+    </div>
+    <div class="field">
+      <span>Canto</span>
+      <div class="corners" role="radiogroup" aria-label="Canto da capa">
+        <label title="Superior esquerdo"><input type="radio" name="badgePosition" value="top-left" aria-label="Superior esquerdo" /><span></span></label>
+        <label title="Superior direito"><input type="radio" name="badgePosition" value="top-right" aria-label="Superior direito" /><span></span></label>
+        <label title="Inferior esquerdo"><input type="radio" name="badgePosition" value="bottom-left" aria-label="Inferior esquerdo" /><span></span></label>
+        <label title="Inferior direito"><input type="radio" name="badgePosition" value="bottom-right" aria-label="Inferior direito" /><span></span></label>
+      </div>
+    </div>
+  </section>
 
-  <fieldset>
-    <legend>Cobertura (últimos dias)</legend>
-    <div id="coverage"><p class="hint">Sem dados ainda. Navegue na Netflix ou na Disney+.</p></div>
-    <button id="exportMisses" type="button" hidden>Copiar títulos sem nota do RT</button>
-    <button id="clearStats" type="button" hidden>Zerar estatísticas</button>
-  </fieldset>
+  <section>
+    <h2>Filtro de qualidade</h2>
+    <div class="range-head"><span>Esmaecer abaixo de</span><b id="dimLabel">Desligado</b></div>
+    <input type="range" id="dimRange" min="0" max="90" step="5" aria-label="Corte do filtro de qualidade" />
+    <div id="dimOptions">
+      <div class="field">
+        <span>Nota</span>
+        <select id="dimMetric" aria-label="Nota usada no filtro">
+          <option value="auto">Principal (críticos)</option>
+          <option value="critics">Só críticos</option>
+          <option value="audience">Só audiência</option>
+          <option value="min">A menor das duas</option>
+        </select>
+      </div>
+      <div class="field">
+        <span>Ação</span>
+        <select id="dimAction" aria-label="O que fazer com a capa">
+          <option value="dim">Esmaecer a capa</option>
+          <option value="hide">Esconder a capa</option>
+        </select>
+      </div>
+      <label class="row"><input type="checkbox" name="dimUnrated" /> Aplicar também a títulos sem nota</label>
+      <p class="hint">IMDb e TMDB contam como porcentagem (7,0 = 70%). Passar o mouse numa capa esmaecida devolve as cores.</p>
+    </div>
+  </section>
 
-  <fieldset>
-    <legend>Títulos escondidos</legend>
-    <div id="hiddenInfo" class="hint">Nenhum.</div>
-    <button id="restoreHidden" type="button" hidden>Mostrar notas de novo</button>
-  </fieldset>
+  <details>
+    <summary>Cobertura dos últimos 14 dias</summary>
+    <div>
+      <div id="coverage"><p class="hint">Sem dados ainda. Navegue na Netflix ou na Disney+.</p></div>
+      <button id="exportMisses" class="wide" type="button" hidden>Copiar títulos sem nota do RT</button>
+    </div>
+  </details>
 
-  <fieldset>
-    <legend>Legenda</legend>
-    <div class="legend" id="legend"></div>
-  </fieldset>
+  <details>
+    <summary>Títulos escondidos</summary>
+    <div>
+      <div id="hiddenInfo" class="hint">Nenhum.</div>
+      <button id="restoreHidden" class="wide" type="button" hidden>Mostrar todas as notas de novo</button>
+    </div>
+  </details>
 
-  <fieldset>
-    <legend>Cache</legend>
-    <button id="clearCache" type="button">Limpar cache de notas</button>
-    <p class="hint">Força buscar todas as notas de novo. Suas correções manuais e as estatísticas ficam.</p>
-  </fieldset>
+  <details>
+    <summary>Legenda</summary>
+    <div>
+      <div class="legend" id="legend"></div>
+      <p class="hint">O asterisco (85%*) é a média das temporadas com nota, em série que o RT não avalia inteira. <span class="chip">IMDb 7,8</span> aparece só quando o RT não tem nota.</p>
+    </div>
+  </details>
+
+  <details>
+    <summary>Avançado</summary>
+    <div>
+      <p class="hint" id="shortcutInfo">Atalho pra pausar: Alt+Shift+V.</p>
+      <button id="clearCache" class="wide" type="button">Limpar cache de notas</button>
+      <p class="hint">Busca todas as notas de novo. Correções, escondidos e estatísticas ficam.</p>
+      <button id="clearStats" class="wide" type="button">Zerar estatísticas</button>
+      <button id="report" class="wide" type="button">Avisar um problema</button>
+    </div>
+  </details>
 
   <div id="status" role="status"></div>
-  <p class="credit">Notas do Rotten Tomatoes. Dados de identificação de Wikidata e TMDB. Este produto usa a API do TMDB, mas não é endossado nem certificado por ela.</p>
+  <p class="credit">Notas do Rotten Tomatoes. Identificação por Wikidata e TMDB. Este produto usa a API do TMDB, mas não é endossado nem certificado por ela.</p>
 
   <script src="icons.js"></script>
   <script src="popup.js"></script>
