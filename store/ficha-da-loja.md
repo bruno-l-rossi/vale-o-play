@@ -20,7 +20,7 @@ Tudo que o Developer Dashboard pede, pronto pra copiar e colar. Os campos do for
 >
 > Título sem registro no Rotten Tomatoes mostra a nota do IMDb (⭐) ou, em último caso, a dos usuários do TMDB (★), sempre com o rótulo da fonte. As notas aparecem na home, na busca, nas páginas de gênero, no preview e no detalhe dos títulos. E os aclamados (críticos e audiência acima de 90%, ou IMDb acima de 9,0) ganham 🏆 e borda dourada.
 >
-> Zero cadastro: instalou, abriu a Netflix ou a Disney+, funcionou. No menu da extensão dá pra escolher em quais sites mostrar, o tamanho das notas (pequeno, médio ou grande), o canto da capa onde elas ficam e ligar o filtro de qualidade, que esmaece as capas com nota abaixo do corte que você definir. A extensão também dispensa qualquer dado seu (veja a política de privacidade).
+> Zero cadastro: instalou, abriu a Netflix ou a Disney+, funcionou. O menu mostra quantas capas da tela já têm nota do RT e deixa escolher em quais sites mostrar, se quer críticos, audiência ou os dois, se aceita IMDb e TMDB como reserva, o tamanho e o canto do badge, e o filtro de qualidade, que esmaece ou esconde as capas abaixo do corte que você escolher. Alt+Shift+V pausa e volta as notas. A extensão também dispensa qualquer dado seu (veja a política de privacidade).
 >
 > Extensão independente, sem vínculo com Netflix, Disney+, Rotten Tomatoes, IMDb ou TMDB.
 
@@ -33,7 +33,7 @@ Tudo que o Developer Dashboard pede, pronto pra copiar e colar. Os campos do for
 | Campo | Arquivo |
 |---|---|
 | Store icon 128x128 | `../icons/icon128.png` |
-| Screenshots 1280x800 | `screenshot-1.png`, `screenshot-2.png` (da v2; vale tirar novas na Netflix e na Disney+ com a v3 instalada) |
+| Screenshots 1280x800 | `screenshot-1.png`, `screenshot-2.png` (da v2; vale tirar novas na Netflix e na Disney+ com a v5 instalada, incluindo a busca e o menu novo) |
 | Small promo tile 440x280 | `promo-tile-440x280.png` |
 
 ## Aba "Privacy"
@@ -45,19 +45,21 @@ Tudo que o Developer Dashboard pede, pronto pra copiar e colar. Os campos do for
 **Permission justifications**:
 
 - `storage`:
-  > Caches fetched ratings locally for up to 30 days to avoid repeated requests to external services, and stores the user's display preferences (enabled sites, badge size and position, quality filter). No personal data is stored.
+  > Caches fetched ratings locally (up to 30 days, plus Rotten Tomatoes addresses for 90 days) to avoid repeated requests, keeps local coverage statistics (14 days) shown in the popup, the user's corrections and hidden titles, and stores display preferences in storage.sync. No personal data is stored.
 - Host permission `https://www.rottentomatoes.com/*`:
   > Searches Rotten Tomatoes by the title's English name and reads the title page to get critic and audience scores for the titles visible on the user's Netflix or Disney+ page. Only title names are sent.
 - Host permission `https://api.themoviedb.org/*`:
   > Matches localized (Brazilian Portuguese) Netflix and Disney+ titles with the correct work and retrieves its English name, year and IMDb id. Only title names are sent.
 - Host permission `https://*.algolia.net/*`:
   > Queries Rotten Tomatoes' own public search index (hosted by Algolia, the same search box rottentomatoes.com uses) by the title's English name to find its Rotten Tomatoes page and scores. Only title names are sent.
-- Host permission `https://query.wikidata.org/*`:
-  > Looks up the title's Netflix title code or IMDb id in Wikidata (the open database behind Wikipedia) to get the exact address of its Rotten Tomatoes page. Only title IDs are sent.
+- Host permissions `https://query-next.wikidata.org/*` and `https://query.wikidata.org/*`:
+  > Looks up the title's Netflix or Disney+ title code, or IMDb id, in Wikidata (the open database behind Wikipedia) to get the exact address of its Rotten Tomatoes page. query-next is Wikidata's new query service (it sends no CORS header, so it needs a host permission); query.wikidata.org is the old one, kept as a fallback until Wikidata shuts it down in June 2027. Only title IDs are sent.
 - Host permission `https://www.omdbapi.com/*`:
   > Fallback only: given the IMDb id, returns the title's IMDb rating when Rotten Tomatoes has no entry. Only title IDs are sent.
+- Host permission `https://www.netflix.com/*`:
+  > Reads Netflix's public title page (netflix.com/title/ID, the page anyone can open without signing in) to tell whether a title is a movie or a series, so the right Rotten Tomatoes entry is picked. Requests are sent without cookies.
 - Content script on `https://www.netflix.com/*` and `https://www.disneyplus.com/*`:
-  > Reads title names (and, on Netflix, the public title code in each card link) from the cards and title pages and injects the rating badges. Nothing else on the page is read or modified.
+  > Reads title names, the public title code in each card link and, when shown, the year and type from the cards and title pages, and injects the rating badges. Nothing else on the page is read or modified.
 
 **Are you using remote code?**: No. (Todo o código vem no pacote; as requisições externas só trazem dados JSON e HTML lido como texto, nunca código executado.)
 
@@ -74,7 +76,7 @@ Tudo que o Developer Dashboard pede, pronto pra copiar e colar. Os campos do for
 
 ## Checklist antes de enviar
 
-1. Rodar `git push` com a versão 3.2.0 (o politica-privacidade.md atualizado precisa estar público no GitHub antes da revisão).
-2. Subir o `vale-o-play-store.zip` (sem `.git`, sem `store/`, sem `tests/`) na aba Package.
+1. Rodar `git push` com a versão 5.0.0 (o politica-privacidade.md atualizado precisa estar público no GitHub antes da revisão).
+2. Gerar os pacotes com `bash scripts/build.sh` e subir o `vale-o-play-store.zip` (sem `.git`, sem `store/`, sem `tests/`) na aba Package.
 3. Preencher as 3 abas com os textos acima.
 4. Submit for review. Resposta costuma chegar por e-mail em poucos dias; rejeição vem com motivo e aceita reenvio.

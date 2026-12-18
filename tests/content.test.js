@@ -23,7 +23,7 @@ const SCORES = {
   Futurama: { source: "rt", critics: 40, audience: 85 },
 };
 
-async function setup(url, html, { settings = {}, scores = SCORES, reply = null } = {}) {
+async function setup(url, html, { settings = {}, scores = SCORES, reply = null, local = {} } = {}) {
   const dom = new JSDOM(`<!doctype html><html><head><title>Netflix</title></head><body>${html}</body></html>`, {
     url,
     runScripts: "outside-only",
@@ -43,6 +43,7 @@ async function setup(url, html, { settings = {}, scores = SCORES, reply = null }
   window.chrome = {
     runtime: {
       lastError: null,
+      onMessage: { addListener(fn) { window.__onMessage = fn; } },
       sendMessage(msg, cb) {
         asked.push(msg);
         if (msg.type && msg.type !== "getScore") return setTimeout(() => cb({ ok: true }), 1);
@@ -53,6 +54,11 @@ async function setup(url, html, { settings = {}, scores = SCORES, reply = null }
       sync: {
         get(defaults, cb) { setTimeout(() => cb({ ...defaults, ...settings }), 0); },
         set(values, cb) { saved.push(values); cb && cb(); },
+        remove(k, cb) { cb && cb(); },
+      },
+      local: {
+        get(k, cb) { setTimeout(() => cb({ ...local }), 0); },
+        set(values, cb) { Object.assign(local, values); saved.push(values); cb && cb(); },
       },
       onChanged: { addListener(fn) { syncListeners.push(fn); } },
     },
@@ -158,7 +164,7 @@ test("Netflix: card carregado depois (lazy) e card reciclado com outro título",
   assert.equal(c1.querySelectorAll(".vop-badge").length, 1);
 });
 
-test("Netflix: modal de detalhe (?jbv=) ganha linha de notas antes da sinopse; cards do modal ficam de fora", async () => {
+test("Netflix: modal de detalhe (?jbv=) ganha linha de notas antes da sinopse; títulos semelhantes ganham badge", async () => {
   const html = `${NETFLIX_2026}
   <div class="previewModal--container detail-modal" data-uia="previewModal--container" role="dialog">
     <div class="previewModal--player_container"><img class="previewModal--player-titleTreatment-logo" data-uia="previewModal--player-titleTreatment-logo" alt="Stranger Things"></div>
@@ -173,7 +179,8 @@ test("Netflix: modal de detalhe (?jbv=) ganha linha de notas antes da sinopse; c
   assert.ok(row, "linha de notas criada");
   assert.equal(row.nextElementSibling.className, "preview-modal-synopsis");
   assert.equal(partsText(row), "🏆 🍅 91% 🍿 92%");
-  assert.equal(doc.querySelector(".moreLikeThis--container .vop-badge"), null);
+  assert.equal(badgeText(doc.querySelector(".moreLikeThis--container .titleCard--container")), "🏆 🍅 95% 🍿 94%");
+  assert.equal(doc.querySelectorAll(".moreLikeThis--container .vop-badge").length, 1, "card + link interno: um badge só");
   const detailAsk = asked.find((m) => m.priority === "high");
   assert.deepEqual({ title: detailAsk.title, year: detailAsk.year, mediaType: detailAsk.mediaType }, { title: "Stranger Things", year: 2016, mediaType: "tv" });
 });
@@ -342,7 +349,7 @@ test("esconder nota deste título: some o badge e grava a chave pelo ID do servi
   await openCardOf(window, doc, "#c1 .vop-badge");
   cardBtn(doc, "Esconder nota").click();
   await settle(1800);
-  assert.equal(JSON.stringify(saved.at(-1).hidden), JSON.stringify(["nf:81748484"]));
+  assert.equal(JSON.stringify(saved.at(-1)["vop:hidden"]), JSON.stringify(["nf:81748484"]));
   assert.equal(doc.querySelector("#c1 .vop-badge"), null);
   assert.ok(doc.querySelector("#c2 .vop-badge"), "os outros seguem");
 });
@@ -425,4 +432,142 @@ test("Netflix: billboard sem título ou sem âncora não faz nada nem quebra", a
   );
   assert.equal(doc.querySelectorAll(".vop-inline, .vop-badge").length, 0);
   assert.equal(asked.length, 0);
+});
+
+// ---------------- v5: formatos reais de dez/2026 ----------------
+
+const DISNEY_GRID_2026 = `
+<div data-testid="set"><section data-testid="set-section"><div data-testid="set-grid"><div>
+  <a id="g1" data-testid="set-item" data-item-id="i1" href="/pt-br/browse/entity-11111111-1111-1111-1111-111111111111" aria-label="Moana Selecione para exibir detalhes sobre este título."><div data-testid="set-item-tile"><img alt="" src="m.jpg"></div></a>
+  <a id="g2" data-testid="set-item" data-item-id="i2" href="/pt-br/browse/entity-22222222-2222-2222-2222-222222222222" aria-label="Selo de novo filme Primavera Selecione para exibir detalhes sobre este título."><img alt="" src="p.jpg"></a>
+  <a id="g3" data-testid="set-item" data-item-id="i3" href="/pt-br/browse/entity-33333333-3333-3333-3333-333333333333" aria-label="Número 4 Hulu Original Series Nova temporada Only Murders in the Building Lançamento em 2021. Gênero Drama, Mistério. Selecione para exibir detalhes sobre este título."><img alt="" src="o.jpg"><img alt="A14" src="r.png"></a>
+  <a id="g4" data-testid="set-item" data-item-id="i4" href="/pt-br/browse/entity-44444444-4444-4444-4444-444444444444" aria-label="Os Simpsons: O Filme Classificação 12 Lançamento em 2007. Gênero Ação e aventura, Comédia. Selecione para exibir detalhes sobre este título."><img alt="" src="s.jpg"><img alt="12" src="r.png"></a>
+  <a id="ep" data-testid="set-item" href="/pt-br/play/55555555-5555-5555-5555-555555555555" aria-label="Temporada 1 Episódio 1, O Prêmio de Natal O bônus anual é cancelado. Classificação L Selecione para assistir."><img alt="" src="e.jpg"></a>
+  <a id="live" data-testid="set-item" href="/pt-br/browse/entity-66666666-6666-6666-6666-666666666666" aria-label="AO VIVO Começou há 37 minutos Steelers x Jaguars ESPN 2 NFL Lançamento em 2026. Choose Feed Entry"><img alt="" src="l.jpg"></a>
+  <a id="pl" data-testid="set-item" href="/pt-br/play" aria-label="Os Simpsons no Natal Classificação 12 Playlist Selecione para assistir."><img alt="" src="pl.jpg"></a>
+  <a id="sport" data-testid="set-item" href="/pt-br/browse/entity-77777777-7777-7777-7777-777777777777" aria-label="Futebol"><img alt="" src="fb.jpg"></a>
+  <a id="cw" data-testid="set-item" href="/pt-br/play/88888888-8888-8888-8888-888888888888" aria-label="Bob's Burgers Temporada 3 Episódio 2, Barras de Chocolate Restam 22 minutos"><img alt="" src="bb.jpg"></a>
+</div></div></section></div>`;
+
+test("Disney+ 2026: grade sem alt lê o nome do aria-label (selo, marca, classificação, ano) e pula o que não é título", async () => {
+  const scores = {
+    Moana: { source: "rt", critics: 95, audience: 89 },
+    Primavera: { source: "rt", critics: 80, audience: 70 },
+    "Only Murders in the Building": { source: "rt", critics: 98, audience: 90 },
+    "Os Simpsons: O Filme": { source: "rt", critics: 88, audience: 76 },
+    "Bob's Burgers": { source: "rt", critics: 97, audience: 84 },
+  };
+  const { doc, asked } = await setup("https://www.disneyplus.com/pt-br/browse/movies", DISNEY_GRID_2026, { scores });
+  const byTitle = Object.fromEntries(asked.filter((m) => m.type === "getScore").map((m) => [m.title, m]));
+  assert.deepEqual(Object.keys(byTitle).sort(), ["Bob's Burgers", "Moana", "Only Murders in the Building", "Os Simpsons: O Filme", "Primavera"]);
+  assert.deepEqual([byTitle.Primavera.mediaType, byTitle.Primavera.year], ["movie", null]);
+  assert.deepEqual([byTitle["Only Murders in the Building"].mediaType, byTitle["Only Murders in the Building"].year], ["tv", 2021]);
+  assert.equal(byTitle["Os Simpsons: O Filme"].year, 2007);
+  assert.equal(byTitle["Os Simpsons: O Filme"].dpId, "44444444-4444-4444-4444-444444444444");
+  assert.equal(byTitle["Bob's Burgers"].mediaType, "tv");
+  assert.equal(byTitle["Bob's Burgers"].dpId, null, "continuar assistindo: o id do /play é do episódio");
+  for (const id of ["ep", "live", "pl", "sport"]) assert.equal(doc.querySelector(`#${id} .vop-badge`), null, id);
+  assert.equal(badgeText(doc.getElementById("g4")), "🍅 88% 🍿 76%");
+});
+
+test("Disney+ 2026: carrossel do topo usa o nome que outro card deu pro mesmo id (o aria-label cola o slogan)", async () => {
+  const html = `
+  <div data-testid="hero-carousel-shelf-item"><a id="hero" data-testid="set-item" href="/pt-br/browse/entity-99999999-9999-9999-9999-999999999999" aria-label="Percy Jackson e os Olimpianos Assista aos dois episódios finais Selo de final da temporada Lançamento em 2023. Selecione para exibir detalhes sobre este título."><img alt="" src="h.jpg"><img alt="A12" src="r.png"></a></div>
+  <div data-testid="set-shelf-item"><a id="row" data-testid="set-item" href="/pt-br/browse/entity-99999999-9999-9999-9999-999999999999" aria-label="Selo de final da temporada Percy Jackson e os Olimpianos Disney+ Original Selecione para exibir detalhes sobre este título."><img alt="Percy Jackson e os Olimpianos" src="c.jpg"></a></div>`;
+  const scores = { "Percy Jackson e os Olimpianos": { source: "rt", critics: 97, audience: 80 } };
+  const { doc, asked } = await setup("https://www.disneyplus.com/pt-br/home", html, { scores });
+  await settle(1500);
+  assert.ok(asked.every((m) => !/Assista aos/.test(m.title || "")), "slogan não vira nome");
+  assert.equal(badgeText(doc.getElementById("row")), "🍅 97% 🍿 80%");
+  assert.equal(badgeText(doc.getElementById("hero")), "🍅 97% 🍿 80%");
+});
+
+test("Disney+ busca: card com capa e nome embaixo recebe o badge no quadro da capa", async () => {
+  const html = `<div data-testid="set-grid"><a id="s1" data-testid="set-item" href="/pt-br/browse/entity-cac75c8f-a9e2-4d95-ac73-1cf1cc7b9568" aria-label="Os Simpsons Lançamento em 1989. Gênero Comédia, Animação. Selecione para exibir detalhes sobre este título."><div id="frame"><img id="cover" alt="" src="s.jpg"></div><div id="caption"><span>Os Simpsons</span><span>1989 • Comédia</span></div></a></div>`;
+  const { window, doc } = await setup("https://www.disneyplus.com/pt-br/browse/search", html);
+  // jsdom não tem layout: simula 241x200 no card e 221x124 na capa
+  const box = (w, h) => () => ({ width: w, height: h, top: 0, left: 0, right: w, bottom: h, x: 0, y: 0 });
+  doc.getElementById("s1").getBoundingClientRect = box(241, 200);
+  doc.getElementById("frame").getBoundingClientRect = box(221, 124);
+  doc.getElementById("cover").getBoundingClientRect = box(221, 124);
+  doc.getElementById("caption").getBoundingClientRect = box(221, 60);
+  doc.querySelectorAll(".vop-badge").forEach((b) => b.remove());
+  delete doc.getElementById("s1").dataset.vopKey;
+  doc.getElementById("s1").setAttribute("aria-label", doc.getElementById("s1").getAttribute("aria-label") + " ");
+  await settle();
+  assert.ok(doc.querySelector("#frame > .vop-badge"), "badge dentro do quadro da capa");
+  assert.equal(doc.querySelector("#caption .vop-badge"), null);
+  void window;
+});
+
+test("Netflix pública (/br/title, /br/browse/genre): card titleId com 'Go to Nome' e id no data-uia", async () => {
+  const html = `<ul><li><a id="p1" href="https://www.netflix.com/br/title/80057281" data-uia="titleId-80057281" aria-label="Go to Stranger Things"><div><div></div><span style="background-image:url(x.jpg)"></span></div><div><p>Stranger Things</p></div></a></li></ul>`;
+  const { doc, asked } = await setup("https://www.netflix.com/br/browse/genre/34399", html);
+  const ask = asked.find((m) => m.type === "getScore");
+  assert.deepEqual([ask.title, ask.nfId], ["Stranger Things", "80057281"]);
+  assert.equal(badgeText(doc.getElementById("p1")), "🏆 🍅 91% 🍿 92%");
+});
+
+test("Netflix: card sem link usa o id do rastreio (data-ui-tracking-context)", async () => {
+  const html = `<div class="title-card" id="t1"><div class="ptrack-content" data-ui-tracking-context="%7B%22video_id%22:80100172,%22row%22:0%7D"><div class="boxart-container"><img alt="Dark" src="d.jpg"></div></div></div>`;
+  const { doc, asked } = await setup("https://www.netflix.com/search?q=dark", html);
+  assert.equal(asked.find((m) => m.type === "getScore").nfId, "80100172");
+  assert.equal(badgeText(doc.getElementById("t1")), "🏆 🍅 95% 🍿 94%");
+});
+
+test("configurações v5: só críticos, só audiência, sem reserva IMDb/TMDB e pausa", async () => {
+  const { doc, changeSettings: change } = await setup("https://www.netflix.com/browse", NETFLIX_2026);
+  const changeSettings = async (c) => {
+    await change(c);
+    await settle(1500); // o redesenho espera 1,2 s pra juntar mudanças seguidas
+  };
+  await changeSettings({ scores: "critics" });
+  assert.equal(badgeText(doc.getElementById("c1")), "🍅 75%");
+  await changeSettings({ scores: "audience" });
+  assert.equal(badgeText(doc.getElementById("c1")), "🍿 67%");
+  await changeSettings({ scores: "both", showFallback: false });
+  assert.equal(badgeText(doc.getElementById("c3")), null, "IMDb some");
+  assert.equal(badgeText(doc.getElementById("c1")), "🍅 75% 🍿 67%");
+  await changeSettings({ paused: true });
+  assert.equal(doc.querySelectorAll(".vop-badge").length, 0);
+  await changeSettings({ paused: false, showFallback: true });
+  assert.equal(doc.querySelectorAll(".vop-badge").length, 3);
+});
+
+test("só audiência num título sem audiência mostra os críticos (o card não fica vazio)", async () => {
+  const scores = { ...SCORES, "Genie, Make a Wish": { source: "rt", critics: 75, audience: null } };
+  const { doc } = await setup("https://www.netflix.com/browse", NETFLIX_2026, { scores, settings: { scores: "audience" } });
+  assert.equal(badgeText(doc.getElementById("c1")), "🍅 75%");
+});
+
+test("lista de escondidos: migra do sync (v4) pro storage.local e respeita a lista local", async () => {
+  const { doc, saved } = await setup("https://www.netflix.com/browse", NETFLIX_2026, { settings: { hidden: ["nf:81748484"] } });
+  assert.equal(doc.querySelector("#c1 .vop-badge"), null);
+  assert.ok(saved.some((v) => JSON.stringify(v["vop:hidden"]) === JSON.stringify(["nf:81748484"])));
+  const b = await setup("https://www.netflix.com/browse", NETFLIX_2026, { local: { "vop:hidden": ["nf:80057281"] } });
+  assert.equal(b.doc.querySelector("#c2 .vop-badge"), null);
+  assert.ok(b.doc.querySelector("#c1 .vop-badge"));
+});
+
+test("popup pergunta o estado da aba: capas, com nota e com RT", async () => {
+  const { window } = await setup("https://www.netflix.com/browse", NETFLIX_2026);
+  const res = await new Promise((r) => window.__onMessage({ type: "vop:status" }, {}, r));
+  assert.deepEqual(JSON.parse(JSON.stringify(res)), { ok: true, site: "netflix", enabled: true, paused: false, cards: 4, scored: 3, rt: 2 });
+});
+
+test("Disney+ carrossel sem card irmão: tira o slogan do nome; Filmes e Séries viram dica de tipo", async () => {
+  const hero = (id, label) =>
+    `<a data-testid="set-item" href="/pt-br/browse/entity-${id}" aria-label="${label} Selecione para exibir detalhes sobre este título."><img alt="" src="h.jpg"></a>`;
+  const html = `<div data-testid="hero-carousel-shelf-item">
+    ${hero("a0000000-0000-0000-0000-000000000001", "The Voice Brasil Assista à final ao vivo\nPróximo domingo às 18h Classificação 10")}
+    ${hero("a0000000-0000-0000-0000-000000000002", "Only Murders in the Building Novos episódios toda terça Nova temporada Lançamento em 2021. Gênero Drama, Mistério. Hulu Original Series")}
+    ${hero("a0000000-0000-0000-0000-000000000003", "Cozinhando com Bluey Todos os episódios já disponíveis Selo de nova série Lançamento em 2026. Gênero Reality.")}
+    ${hero("a0000000-0000-0000-0000-000000000004", "Último Alvo Selo de novo filme Classificação 16 Lançamento em 2024. Gênero Ação e aventura, Suspense.")}
+  </div>`;
+  const { asked } = await setup("https://www.disneyplus.com/pt-br/home", html, { scores: {} });
+  const got = asked.filter((m) => m.type === "getScore").map((m) => `${m.title}|${m.year || ""}|${m.mediaType || ""}`).sort();
+  assert.deepEqual(got, ["Cozinhando com Bluey|2026|tv", "Only Murders in the Building|2021|tv", "The Voice Brasil||", "Último Alvo|2024|movie"]);
+
+  const grid = await setup("https://www.disneyplus.com/pt-br/browse/series", DISNEY_GRID_2026, { scores: {} });
+  assert.equal(grid.asked.find((m) => m.title === "Moana").mediaType, "tv", "página Séries");
 });

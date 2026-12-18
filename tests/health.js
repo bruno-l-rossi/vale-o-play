@@ -12,8 +12,39 @@ const { loadBackground } = require("./load-background");
 // O fetch do Node se apresenta como "node" e o RT costuma recusar. Usa um
 // User-Agent de navegador, como a extensão faz (o Chrome manda o dele).
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
-const realFetch = (url, init = {}) =>
-  fetch(url, { ...init, headers: { "User-Agent": UA, "Accept-Language": "en-US,en;q=0.8", ...(init.headers || {}) } });
+// O Wikidata faz o contrário: recusa com 429 script que se passa por navegador
+// e pede um User-Agent que diga o que ele é.
+const UA_WIKIDATA = "ValeOPlay-health/5.0 (browser extension health check)";
+// Servidor novo (QLever) e o antigo, que sai do ar em 30/06/2027.
+const WD_NEXT = "query-next.wikidata.org";
+const WD_OLD = "query.wikidata.org";
+const WIKIDATA_HOSTS = new Set([WD_NEXT, WD_OLD]);
+const wikidata = { status: 0, retryAfter: 0 }; // última resposta, pra separar limite de ritmo de quebra
+
+async function realFetch(url, init = {}) {
+  const isWd = WIKIDATA_HOSTS.has(new URL(url).host);
+  if (isWd) Object.assign(wikidata, { status: 0, retryAfter: 0 });
+  const res = await fetch(url, {
+    ...init,
+    headers: { "User-Agent": isWd ? UA_WIKIDATA : UA, "Accept-Language": "en-US,en;q=0.8", ...(init.headers || {}) },
+  });
+  if (isWd) Object.assign(wikidata, { status: res.status, retryAfter: Number(res.headers.get("retry-after")) || 0 });
+  return res;
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Consulta o Wikidata com até 3 tentativas, esperando o tempo que ele pedir.
+async function wikidataWithRetry(lookup) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await lookup();
+    } catch (e) {
+      if (attempt === 3) throw e;
+      await sleep(Math.min(Math.max(wikidata.retryAfter, 5), 60) * 1000);
+    }
+  }
+}
 
 // Status HTTP de cada fonte, pra o log dizer qual delas caiu.
 async function status(url, init) {
@@ -60,15 +91,29 @@ async function main() {
 
   console.log("Fontes:");
   const rtStatus = await status("https://www.rottentomatoes.com/m/the_godfather");
-  const wdStatus = await status("https://query.wikidata.org/sparql?format=json&query=" + encodeURIComponent("ASK{}"));
+  // a consulta real da extensão, em cada servidor do Wikidata
+  const wdQuery = bg.ctx.wikidataQuery(["nf:81040344", "imdb:tt0068646"]);
+  const wdUrl = (host) => `https://${host}/sparql?format=json&query=${encodeURIComponent(wdQuery)}`;
+  const wdNext = await status(wdUrl(WD_NEXT));
+  const wdOld = await status(wdUrl(WD_OLD));
   const tmdbStatus = await status("https://api.themoviedb.org/3/configuration");
-  console.log(`  RT página: ${rtStatus}\n  Wikidata: ${wdStatus}\n  TMDB (sem chave, 401 é normal): ${tmdbStatus}\n`);
+  console.log(
+    `  RT página: ${rtStatus}\n  Wikidata novo (${WD_NEXT}): ${wdNext}\n  Wikidata antigo (${WD_OLD}): ${wdOld}\n  TMDB (sem chave, 401 é normal): ${tmdbStatus}\n`
+  );
+  if (wdNext !== 200 && wdOld === 200) warnings.push(`Wikidata novo respondeu ${wdNext}: a extensão está usando o servidor antigo, que sai do ar em 30/06/2027`);
+  if (wdNext === 200 && wdOld !== 200 && Date.now() < Date.UTC(2027, 5, 30)) warnings.push(`Wikidata antigo respondeu ${wdOld} (reserva fora; o principal está ok)`);
   const rtBlocked = blocked(rtStatus);
   if (rtBlocked) warnings.push(`RT recusou a página (${rtStatus}): a checagem não consegue ler notas daqui; as notas pelo índice seguem testadas`);
   const run = (code) => bg.run(code);
 
   // 1. Peças isoladas: se uma delas quebrar, o resto pode até mascarar
-  const raw = await bg.ctx.algoliaRaw([{ query: "The Godfather", filters: "type:movie", hits: 5 }]);
+  // o índice às vezes falha uma vez e volta: 2ª tentativa antes de acusar
+  const idxQuery = () => bg.ctx.algoliaRaw([{ query: "The Godfather", filters: "type:movie", hits: 5 }]);
+  let raw = await idxQuery();
+  if (!(raw && raw[0] && raw[0].length)) {
+    await sleep(5000);
+    raw = await idxQuery();
+  }
   const idxHit = raw && raw[0] && raw[0].find((h) => h.vanity === "the_godfather");
   if (!idxHit) problems.push("índice de busca do RT: sem resposta ou sem 'The Godfather' (chave pública mudou?)");
   else if (idxHit.rottenTomatoes?.criticsScore == null) problems.push("índice de busca do RT: veio sem as notas (formato mudou?)");
@@ -80,11 +125,15 @@ async function main() {
   if (!rtBlocked && !bg.ctx.parseRtSeasons(seasonsHtml, "tv/the_simpsons")) problems.push("página de série do RT: não deu pra ler as temporadas (ver parseRtSeasons)");
 
   try {
-    const wd = await bg.ctx.wikidataLookup(["nf:81040344", "imdb:tt0068646"]);
+    const wd = await wikidataWithRetry(() => bg.ctx.wikidataLookup(["nf:81040344", "imdb:tt0068646"]));
     if (!wd.get("nf:81040344")?.paths.includes("tv/squid_game")) problems.push("Wikidata: código da Netflix não levou ao RT");
     if (!wd.get("imdb:tt0068646")?.paths.includes("m/the_godfather")) problems.push("Wikidata: IMDb id não levou ao RT");
   } catch (e) {
-    problems.push("Wikidata: fora do ar ou consulta recusada");
+    // Limite de ritmo, queda ou rede: passa sozinho, e os títulos abaixo
+    // seguem testados pelo nome. Outro código (400, 403) é quebra de verdade.
+    const { status } = wikidata;
+    if (status === 0 || status === 429 || status >= 500) warnings.push(`Wikidata não respondeu em 3 tentativas (${status || "erro de rede"})`);
+    else problems.push(`Wikidata: consulta recusada (${status})`);
   }
 
   // 2. Pipeline completo, como a extensão faz
@@ -106,6 +155,8 @@ async function main() {
     (rtBlocked ? warnings : problems).push(msg);
   }
 
+  // no GitHub, o aviso aparece no resumo da execução mesmo com ela verde
+  if (process.env.GITHUB_ACTIONS) for (const w of warnings) console.log(`::warning title=Checagem semanal::${w}`);
   if (warnings.length) console.warn("\nAVISOS (não reprovam):\n- " + warnings.join("\n- "));
   if (problems.length) {
     console.error("\nPROBLEMAS:\n- " + problems.join("\n- "));
