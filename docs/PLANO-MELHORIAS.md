@@ -204,7 +204,7 @@ D6 Ordem: recomendo F0 -> F1 -> F2 -> F3.1/F3.2 -> F4 -> resto de F3 -> F5. Se a
 3. Conferir <progresso> abaixo e perguntar ao Bruno as decisões D ainda abertas da fase que vai começar (AskUserQuestion, no máx 4 por vez).
 4. Apresentar o recorte da sessão em linguagem de produto (o que ele vai ver de diferente) e esperar OK.
 5. Implementar em commits pequenos por item (mensagem "F2.1: ..."). Toda mudança de lógica de nota: teste novo + subir CACHE_VERSION + rodar benchmark (quando F1.3 existir) e anotar antes/depois aqui.
-6. Ao fim: atualizar README (seções "De onde vem a nota", "Quanto acerta", "Histórico"), manifest.version, politica-privacidade.md se mudou o que é lido/enviado/guardado, store/ficha-da-loja.md se mudou permissão.
+6. Ao fim: atualizar docs/DETALHES-TECNICOS.md (seções "De onde vem a nota", "Quanto acerta", "Histórico"), README se mudou o uso, manifest.version, politica-privacidade.md se mudou o que é lido/enviado/guardado, store/ficha-da-loja.md se mudou permissão.
 Invariantes que não podem quebrar: nenhuma nota errada nova (preferir sem nota); nada de dado do usuário saindo da máquina; sem código remoto; detecção de card sem depender de classe CSS; permissões novas só com justificativa na ficha.
 </protocolo_de_retomada>
 
