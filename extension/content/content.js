@@ -13,7 +13,7 @@
 // do site (NETFLIX ou DISNEY) logo abaixo; ligue o diagnóstico com
 // localStorage.setItem("valeoplay:debug", "1") no console da página.
 //
-// Depende de icons.js (window.VOPIcons), carregado antes pelo manifest.
+// Depende de icons/icons.js (window.VOPIcons), carregado antes pelo manifest.
 
 (() => {
   "use strict";

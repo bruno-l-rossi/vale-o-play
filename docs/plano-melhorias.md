@@ -5,6 +5,7 @@ Guia de retomada pra outra conversa de IA implementar. Leitor = Claude. Bruno n�
 Convenções: [V] = verificado lendo o código ou rodando; [H] = hipótese, precisa de teste antes de implementar; [D] = decisão do Bruno pendente.
 Refs no formato arquivo:linha valem pro commit cf32b6c. Se o arquivo mudou, localizar pelo nome da função.
 Cada item tem ID estável (F2.3 etc). Ao concluir, marcar em <progresso> no fim deste arquivo.
+Pastas reorganizadas em 26/12/2026: caminhos nos achados, no plano e no progresso são os antigos. Raiz -> extension/ (content.js e styles.css em content/, popup.* em popup/, icons.js em icons/, overrides.json em data/); tools/ -> extension/bench/; tests/health.js e tests/bench/run.js -> tests/live/health.js e bench.js; testes em tests/unit/; npm roda na raiz; zips em dist/. Mapa atual: docs/detalhes-tecnicos.md, "Estrutura do projeto".
 </uso>
 
 <objetivo_do_bruno>
@@ -200,11 +201,11 @@ D6 Ordem: recomendo F0 -> F1 -> F2 -> F3.1/F3.2 -> F4 -> resto de F3 -> F5. Se a
 
 <protocolo_de_retomada>
 1. Ler ABOUT ME/ (regra do Bruno) e este arquivo inteiro.
-2. `cd OUTPUTS/vale-o-play && git status && git log -3` e `cd tests && npm install && npm test` (esperado: 83+ passando).
+2. `cd OUTPUTS/vale-o-play && git status && git log -3` e `npm install && npm test` (esperado: 83+ passando).
 3. Conferir <progresso> abaixo e perguntar ao Bruno as decisões D ainda abertas da fase que vai começar (AskUserQuestion, no máx 4 por vez).
 4. Apresentar o recorte da sessão em linguagem de produto (o que ele vai ver de diferente) e esperar OK.
 5. Implementar em commits pequenos por item (mensagem "F2.1: ..."). Toda mudança de lógica de nota: teste novo + subir CACHE_VERSION + rodar benchmark (quando F1.3 existir) e anotar antes/depois aqui.
-6. Ao fim: atualizar docs/DETALHES-TECNICOS.md (seções "De onde vem a nota", "Quanto acerta", "Histórico"), README se mudou o uso, manifest.version, politica-privacidade.md se mudou o que é lido/enviado/guardado, store/ficha-da-loja.md se mudou permissão.
+6. Ao fim: atualizar docs/detalhes-tecnicos.md (seções "De onde vem a nota", "Quanto acerta", "Histórico"), README se mudou o uso, extension/manifest.json (version), docs/politica-privacidade.md se mudou o que é lido/enviado/guardado, store/ficha-da-loja.md se mudou permissão.
 Invariantes que não podem quebrar: nenhuma nota errada nova (preferir sem nota); nada de dado do usuário saindo da máquina; sem código remoto; detecção de card sem depender de classe CSS; permissões novas só com justificativa na ficha.
 </protocolo_de_retomada>
 

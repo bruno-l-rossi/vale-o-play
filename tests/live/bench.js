@@ -1,9 +1,9 @@
 // Bench de cobertura com a rede de verdade (rode no seu computador):
 //
-//   node tests/bench/run.js            # cache novo a cada execução
-//   node tests/bench/run.js --json     # saída em JSON (pra comparar entre versões)
+//   npm run bench               # cache novo a cada execução
+//   npm run -s bench -- --json  # saída em JSON (pra comparar entre versões)
 //
-// Lê tools/titulos.json (title, site, nfId/dpId opcionais, expect opcional) e
+// Lê extension/bench/titulos.json (title, site, nfId/dpId opcionais, expect opcional) e
 // passa cada título pelo mesmo pipeline da extensão. Mede:
 //   - RT: quantos saíram do Rotten Tomatoes, com críticos e audiência
 //   - planos B/C: quantos caíram no IMDb (OMDb) ou no TMDB
@@ -15,7 +15,7 @@
 
 const fs = require("fs");
 const path = require("path");
-const { loadBackground } = require("../load-background");
+const { loadBackground } = require("../helpers/load-background");
 
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
 // o Wikidata recusa (429) script que se passa por navegador: lá, diz o que é
@@ -25,7 +25,7 @@ const realFetch = (url, init = {}) => fetch(url, { ...init, headers: { "User-Age
 const rtPath = (url) => String(url || "").replace("https://www.rottentomatoes.com/", "").replace(/\/+$/, "");
 
 async function main() {
-  const list = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "..", "tools", "titulos.json"), "utf8"));
+  const list = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "..", "extension", "bench", "titulos.json"), "utf8"));
   const bg = loadBackground({ realFetch });
   const rows = [];
   for (const c of list) {

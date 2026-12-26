@@ -47,7 +47,7 @@ function loadBackground({ routes = {}, onFetch, realFetch } = {}) {
   const ctx = vm.createContext({
     chrome, fetch: realFetch || fetch, console, setTimeout, clearTimeout, URLSearchParams, AbortController, Promise, Date,
   });
-  const src = fs.readFileSync(path.join(__dirname, "..", "background.js"), "utf8");
+  const src = fs.readFileSync(path.join(__dirname, "..", "..", "extension", "background.js"), "utf8");
   vm.runInContext(src, ctx, { filename: "background.js" });
   const send = (msg) =>
     new Promise((resolve) => {

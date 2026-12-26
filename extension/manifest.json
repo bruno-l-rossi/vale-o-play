@@ -27,7 +27,7 @@
   },
   "action": {
     "default_title": "Vale o Play?",
-    "default_popup": "popup.html",
+    "default_popup": "popup/popup.html",
     "default_icon": {
       "16": "icons/icon16.png",
       "32": "icons/icon32.png",
@@ -41,11 +41,11 @@
         "https://www.disneyplus.com/*"
       ],
       "js": [
-        "icons.js",
-        "content.js"
+        "icons/icons.js",
+        "content/content.js"
       ],
       "css": [
-        "styles.css"
+        "content/styles.css"
       ],
       "run_at": "document_idle"
     }

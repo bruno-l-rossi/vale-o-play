@@ -1,0 +1,15 @@
+{
+  "name": "vale-o-play",
+  "private": true,
+  "description": "Comandos de teste e build da extensão Vale o Play? (a extensão em si não usa npm)",
+  "scripts": {
+    "test": "node --test tests/unit/background.test.js tests/unit/content.test.js",
+    "health": "node tests/live/health.js",
+    "bench": "node tests/live/bench.js",
+    "mapas": "node scripts/gerar-mapas.js",
+    "build": "bash scripts/build.sh"
+  },
+  "devDependencies": {
+    "jsdom": "^24.1.3"
+  }
+}

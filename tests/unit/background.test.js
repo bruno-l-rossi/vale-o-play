@@ -1,7 +1,7 @@
-// Testes do service worker: node --test tests/
+// Testes do service worker: npm test
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { loadBackground } = require("./load-background");
+const { loadBackground } = require("../helpers/load-background");
 
 // ---- Fixtures no formato real do RT (capturado em out/2026) ----
 

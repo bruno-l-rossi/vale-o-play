@@ -32,7 +32,7 @@ Tudo que o Developer Dashboard pede, pronto pra copiar e colar. Os campos do for
 
 | Campo | Arquivo |
 |---|---|
-| Store icon 128x128 | `../icons/icon128.png` |
+| Store icon 128x128 | `../extension/icons/icon128.png` |
 | Screenshots 1280x800 | `screenshot-1.png`, `screenshot-2.png` (da v2; vale tirar novas na Netflix e na Disney+ com a v5 instalada, incluindo a busca e o menu novo) |
 | Small promo tile 440x280 | `promo-tile-440x280.png` |
 
@@ -67,7 +67,7 @@ Tudo que o Developer Dashboard pede, pronto pra copiar e colar. Os campos do for
 
 **Privacy policy URL**:
 
-> https://github.com/bruno-l-rossi/vale-o-play/blob/main/politica-privacidade.md
+> https://github.com/bruno-l-rossi/vale-o-play/blob/main/docs/politica-privacidade.md
 
 ## Aba "Distribution"
 
@@ -76,7 +76,7 @@ Tudo que o Developer Dashboard pede, pronto pra copiar e colar. Os campos do for
 
 ## Checklist antes de enviar
 
-1. Rodar `git push` com a versão 5.0.0 (o politica-privacidade.md atualizado precisa estar público no GitHub antes da revisão).
-2. Gerar os pacotes com `bash scripts/build.sh` e subir o `vale-o-play-store.zip` (sem `.git`, sem `store/`, sem `tests/`) na aba Package.
+1. Rodar `git push` com a versão 5.0.0 (o `docs/politica-privacidade.md` atualizado precisa estar público no GitHub antes da revisão).
+2. Gerar os pacotes com `npm run build` e subir o `dist/vale-o-play-store.zip` na aba Package.
 3. Preencher as 3 abas com os textos acima.
 4. Submit for review. Resposta costuma chegar por e-mail em poucos dias; rejeição vem com motivo e aceita reenvio.

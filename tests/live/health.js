@@ -1,13 +1,13 @@
 // Checagem de saúde contra os serviços DE VERDADE (rede real).
 // Roda toda semana no GitHub Actions (.github/workflows/checagem-semanal.yml)
-// e também à mão: node tests/health.js
+// e também à mão: npm run health
 //
 // Falha (código de saída 1) quando alguma peça que a extensão usa mudou:
 // a chave pública do índice do RT, o HTML da página do RT, o Wikidata ou o
 // casamento de títulos conhecidos. O GitHub manda e-mail quando falha.
 "use strict";
 
-const { loadBackground } = require("./load-background");
+const { loadBackground } = require("../helpers/load-background");
 
 // O fetch do Node se apresenta como "node" e o RT costuma recusar. Usa um
 // User-Agent de navegador, como a extensão faz (o Chrome manda o dele).

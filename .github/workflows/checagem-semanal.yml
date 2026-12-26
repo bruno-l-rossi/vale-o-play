@@ -19,4 +19,4 @@ jobs:
         with:
           node-version: 24
       - name: Checa as fontes de nota
-        run: node tests/health.js
+        run: npm run health

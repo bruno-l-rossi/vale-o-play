@@ -4,9 +4,9 @@ Pra quem mantém ou quer mexer no código. O uso no dia a dia está no [README](
 
 ## De onde vem a nota
 
-0. **Correção manual**: se você corrigiu o título pelo cartão (ou ele está em `overrides.json`), a página indicada vale e nada mais é consultado.
+0. **Correção manual**: se você corrigiu o título pelo cartão (ou ele está em `extension/data/overrides.json`), a página indicada vale e nada mais é consultado.
 0. **Disney+, pelo código do título**: o card traz `entity-<uuid>` no link; o Wikidata (propriedade P13902, e P7595/P7596 pros códigos antigos) liga isso direto ao RT, igual à Netflix. Se o Wikidata aponta uma página do outro tipo (minissérie guardada como filme no RT, por exemplo) e o vínculo é pelo IMDb id, ela é aceita.
-0. **Netflix, pelo código do título**: todo card da Netflix tem o código do título no link (`/browse?jbv=81040344`). O Wikidata, a base aberta da Wikipédia, liga esse código direto à página do RT (81040344 → `tv/squid_game`). É o caminho mais rápido e mais certeiro: não depende do nome, então não confunde homônimos nem remakes. Desde a v5 a extensão já vem com esse mapa dentro (`data/nf-map.json`, 23.869 títulos da Netflix; `data/dp-map.json`, 4.548 códigos da Disney+), então a maioria dos cards nem consulta o Wikidata. Código que não está no mapa vai ao Wikidata ao vivo; os demais seguem pelo nome, nos passos abaixo. Pros títulos que seguem pelo nome, a extensão lê o tipo (filme ou série) na página pública do título da Netflix, pra não casar com um homônimo do tipo errado.
+0. **Netflix, pelo código do título**: todo card da Netflix tem o código do título no link (`/browse?jbv=81040344`). O Wikidata, a base aberta da Wikipédia, liga esse código direto à página do RT (81040344 → `tv/squid_game`). É o caminho mais rápido e mais certeiro: não depende do nome, então não confunde homônimos nem remakes. Desde a v5 a extensão já vem com esse mapa dentro (`extension/data/nf-map.json`, 23.869 títulos da Netflix; `extension/data/dp-map.json`, 4.548 códigos da Disney+), então a maioria dos cards nem consulta o Wikidata. Código que não está no mapa vai ao Wikidata ao vivo; os demais seguem pelo nome, nos passos abaixo. Pros títulos que seguem pelo nome, a extensão lê o tipo (filme ou série) na página pública do título da Netflix, pra não casar com um homônimo do tipo errado.
 1. **TMDB (The Movie Database)** casa o nome que o streaming mostra (em português) com a obra certa. Cada candidato ganha pontos por nome exato (no título em português, no original ou no inglês), ano e tipo quando a página informa, e número de votos. Só passa quem tem confiança alta, então "Marvel" não vira "Ms. Marvel" e um homônimo obscuro não rouba o lugar da série famosa.
    Quando o TMDB não acha o nome do card, a extensão tenta variantes: sem ano entre parênteses, sem "Temporada N", sem "O Filme", sem prefixo de estúdio ("Marvel Studios'", "Disney/Pixar") e, por último, só o trecho antes de ":" (essa só vale se o título está no catálogo do serviço).
 2. **Homônimos** (o filme "Animal Kingdom" e a série "Animal Kingdom", ou "Doctor Who" de 2005 e o de 2024): quando dois candidatos empatam, a extensão pergunta ao TMDB qual deles está de fato no catálogo da Netflix ou da Disney+ no Brasil e fica com esse.
@@ -92,10 +92,10 @@ A billboard da Netflix (o título grande do topo) é detectada por heurística, 
 
 ### Mapas offline
 
-`data/nf-map.json` e `data/dp-map.json` (código do título → página do RT, nome em inglês e ano de estreia) vão no pacote. Pra atualizar antes de uma versão nova:
+`extension/data/nf-map.json` e `extension/data/dp-map.json` (código do título → página do RT, nome em inglês e ano de estreia) vão no pacote. Pra atualizar antes de uma versão nova:
 
 ```bash
-bash scripts/build.sh --mapas
+npm run build -- --mapas
 ```
 
 Isso consulta o Wikidata (uns 20 segundos), regrava os mapas e gera os dois zips. Sem `--mapas`, só gera os zips com os mapas que já estão na pasta.
@@ -106,7 +106,7 @@ O Wikidata está trocando o serviço de consultas: o antigo (`query.wikidata.org
 
 ### Correções manuais
 
-Pelo cartão do badge ("Corrigir pelo link do RT") ou editando `overrides.json` no pacote. Formato: `{"nf:81040344": "tv/squid_game", "dp:<uuid>": "m/beauty_and_the_beast_1991", "t:disney:a bela e a fera": null}`. `null` quer dizer "sem RT, não insistir". As suas correções pelo cartão ficam em `vop:ovr` e valem antes do arquivo.
+Pelo cartão do badge ("Corrigir pelo link do RT") ou editando `extension/data/overrides.json`. Formato: `{"nf:81040344": "tv/squid_game", "dp:<uuid>": "m/beauty_and_the_beast_1991", "t:disney:a bela e a fera": null}`. `null` quer dizer "sem RT, não insistir". As suas correções pelo cartão ficam em `vop:ovr` e valem antes do arquivo.
 
 ## Testes
 
@@ -115,24 +115,23 @@ Pelo cartão do badge ("Corrigir pelo link do RT") ou editando `overrides.json` 
 O repositório tem duas rotinas no GitHub Actions (pasta `.github/workflows`):
 
 - **Testes**: roda os testes automáticos a cada envio pro GitHub.
-- **Checagem semanal**: toda segunda de manhã, roda a extensão contra os serviços de verdade (Rotten Tomatoes, índice de busca do RT, os dois servidores do Wikidata e TMDB) com 18 títulos conhecidos. Se o RT mudar a página, trocar a chave pública do índice ou o casamento começar a errar, a rotina falha e o GitHub manda um e-mail pra você. Dá pra rodar na hora pela aba **Actions** → **Checagem semanal** → **Run workflow**. Também roda no computador com `node tests/health.js` (mostra o status de cada fonte; se o RT recusar a sua rede ou o Wikidata estiver fora do ar ou limitando pedidos, vira aviso, não falha).
+- **Checagem semanal**: toda segunda de manhã, roda a extensão contra os serviços de verdade (Rotten Tomatoes, índice de busca do RT, os dois servidores do Wikidata e TMDB) com 18 títulos conhecidos. Se o RT mudar a página, trocar a chave pública do índice ou o casamento começar a errar, a rotina falha e o GitHub manda um e-mail pra você. Dá pra rodar na hora pela aba **Actions** → **Checagem semanal** → **Run workflow**. Também roda no computador com `npm run health` (mostra o status de cada fonte; se o RT recusar a sua rede ou o Wikidata estiver fora do ar ou limitando pedidos, vira aviso, não falha).
 
 ### Testes automáticos
 
-A pasta `tests/` tem testes automáticos dos dois scripts, com o HTML no formato real da Netflix, da Disney+ e do RT (capturado entre outubro e dezembro de 2026; os rótulos da Disney+ foram conferidos logado na home, Filmes, Séries, Originais, busca e detalhe). Precisa de Node 18 ou mais novo:
+A pasta `tests/unit/` tem testes automáticos dos dois scripts, com o HTML no formato real da Netflix, da Disney+ e do RT (capturado entre outubro e dezembro de 2026; os rótulos da Disney+ foram conferidos logado na home, Filmes, Séries, Originais, busca e detalhe). Precisa de Node 18 ou mais novo:
 
 ```bash
-cd tests
 npm install
 npm test
 ```
 
 ### Bench de cobertura (rede real)
 
-`tools/titulos.json` lista títulos (nome do card, site, código opcional e, quando se sabe, a página certa do RT em `expect`). Dois jeitos de rodar:
+`extension/bench/titulos.json` lista títulos (nome do card, site, código opcional e, quando se sabe, a página certa do RT em `expect`). Dois jeitos de rodar:
 
-- `node tests/bench/run.js` (no Terminal; `--json` pra comparar versões): mostra quantos saíram do RT, quantos caíram no IMDb (plano B) ou TMDB (plano C), quantos acharam a página certa e os motivos.
-- `tools/bench.html`, aberto como página da própria extensão (`chrome-extension://<id>/tools/bench.html`, o id aparece em `chrome://extensions`): mede com o seu IP, o cache e o service worker de verdade.
+- `npm run bench` (no Terminal; `npm run -s bench -- --json` pra comparar versões): mostra quantos saíram do RT, quantos caíram no IMDb (plano B) ou TMDB (plano C), quantos acharam a página certa e os motivos.
+- `extension/bench/bench.html`, aberto como página da própria extensão (`chrome-extension://<id>/bench/bench.html`, o id aparece em `chrome://extensions`): mede com o seu IP, o cache e o service worker de verdade.
 
 Se o RT recusar a rede, `RT_alcancavel_pct` cai e o resultado diz mais da rede do que da extensão.
 
@@ -146,25 +145,40 @@ Se o RT recusar a rede, `RT_alcancavel_pct` cai e o resultado diz mais da rede d
 
 ## Publicação (nota pra quem mantém)
 
-Uso pessoal por enquanto: a distribuição é por este repositório. Os zips não vão pro GitHub (estão no `.gitignore`); gere com `bash scripts/build.sh` antes de instalar ou publicar. Pra instalação de 1 clique, sem Modo do desenvolvedor, o caminho é a Chrome Web Store: conta de desenvolvedor (taxa única de US$5) e revisão do Google, que costuma levar de 1 a 3 dias. Dá pra publicar como "não listado", aí só instala quem tem o link. O pacote pronto pra loja é o `vale-o-play-store.zip` (sem testes nem arquivos da loja); os textos estão em `store/ficha-da-loja.md`.
+Uso pessoal por enquanto: a distribuição é por este repositório. Os zips não vão pro GitHub (estão no `.gitignore`); gere com `npm run build` (saem em `dist/`) antes de instalar ou publicar. Pra instalação de 1 clique, sem Modo do desenvolvedor, o caminho é a Chrome Web Store: conta de desenvolvedor (taxa única de US$5) e revisão do Google, que costuma levar de 1 a 3 dias. Dá pra publicar como "não listado", aí só instala quem tem o link. O pacote pronto pra loja é o `dist/vale-o-play-store.zip` (só a extensão, sem o bench); os textos estão em [store/ficha-da-loja.md](../store/ficha-da-loja.md).
 
-## Arquivos
+## Estrutura do projeto
 
-| Arquivo | Função |
+```
+extension/              a extensão: é esta pasta que o Chrome carrega
+  manifest.json           configuração (Manifest V3)
+  background.js           acha a obra, busca as notas, cache e fila
+  content/                roda na Netflix e na Disney+
+    content.js              acha os cards e o detalhe, pendura as notas, cartão, filtro
+    styles.css              visual do badge, estados, cartão e filtro
+  popup/                  menu da extensão (popup.html, popup.js)
+  icons/                  ícones do Chrome (PNG) e os das notas (icons.js, SVG)
+  data/                   mapas offline (nf-map, dp-map) e correções fixas (overrides)
+  bench/                  medição dentro do Chrome e a lista de títulos (fora do pacote da loja)
+tests/
+  unit/                   testes sem rede, rodam a cada envio
+  live/                   checagem semanal (health.js) e medição (bench.js), com rede
+  helpers/                carrega o background.js fora do Chrome
+scripts/                build dos pacotes e geração dos mapas
+docs/                   detalhes técnicos, plano de melhorias, política de privacidade
+store/                  textos e imagens da Chrome Web Store
+dist/                   pacotes gerados (não vai pro GitHub)
+```
+
+Comandos, na raiz do projeto:
+
+| Comando | O que faz |
 |---|---|
-| `manifest.json` | Configuração da extensão (Manifest V3) |
-| `content.js` | Roda na Netflix e na Disney+: acha os cards, o detalhe e o billboard, pendura badges, estados, cartão de origem, filtro e linha de notas |
-| `icons.js` | Ícones SVG próprios (tomate, pipoca, troféu), usados pela página e pelo popup |
-| `background.js` | Casa no TMDB, acha o título no RT (Wikidata + índice de busca do RT), lê as notas, reserva no OMDb/TMDB, cache e fila |
-| `popup.html` / `popup.js` | Menu da extensão: estado da aba, pausa, sites, quais notas, reserva, aparência, filtro, cobertura, escondidos, legenda e avançado |
-| `overrides.json` | Correções manuais fixas (título → página do RT) |
-| `data/` | Mapas offline: código da Netflix/Disney+ → página do RT, nome e ano |
-| `scripts/gerar-mapas.js` | Gera os mapas de `data/` a partir do Wikidata |
-| `scripts/build.sh` | Gera `vale-o-play.zip` e `vale-o-play-store.zip` (com `--mapas`, atualiza os mapas antes) |
-| `tools/` | Bench dentro da extensão (`bench.html`, `bench.js`) e a lista de títulos |
-| `docs/PLANO-MELHORIAS.md` | Plano de melhorias por fases, com o progresso marcado |
-| `styles.css` | Visual do badge, estados, cartão, linha de notas e filtro |
-| `tests/` | Testes automáticos (não vão no pacote da loja) |
+| `npm test` | Testes sem rede (rode `npm install` uma vez antes) |
+| `npm run health` | Checa as fontes de nota ao vivo |
+| `npm run bench` | Mede a cobertura na lista de títulos |
+| `npm run mapas` | Atualiza os mapas offline pelo Wikidata |
+| `npm run build` | Gera os 2 zips em `dist/` |
 
 ## Histórico
 

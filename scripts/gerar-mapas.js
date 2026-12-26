@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// Gera data/nf-map.json e data/dp-map.json: código do título na Netflix /
+// Gera extension/data/nf-map.json e dp-map.json: código do título na Netflix /
 // Disney+ -> página do Rotten Tomatoes, a partir do Wikidata.
 // A extensão lê esses arquivos antes de consultar o Wikidata (menos rede,
 // primeira nota mais rápida). Rode no seu computador, com internet:
 //
-//   node scripts/gerar-mapas.js
+//   npm run mapas
 //
 // Depois recarregue a extensão em chrome://extensions. Rode de novo de tempos
 // em tempos pra pegar títulos novos (o Wikidata cresce).
@@ -76,11 +76,11 @@ async function coletar(prop, nome) {
 const entrada = (e) => [[...e.paths].join("|"), e.label, e.year || null];
 
 function gravar(arquivo, obj) {
-  const dir = path.join(__dirname, "..", "data");
+  const dir = path.join(__dirname, "..", "extension", "data");
   fs.mkdirSync(dir, { recursive: true });
   const sorted = Object.fromEntries(Object.entries(obj).sort(([a], [b]) => (a < b ? -1 : 1)));
   fs.writeFileSync(path.join(dir, arquivo), JSON.stringify(sorted));
-  console.log(`gravado data/${arquivo}: ${Object.keys(sorted).length} entradas`);
+  console.log(`gravado extension/data/${arquivo}: ${Object.keys(sorted).length} entradas`);
 }
 
 (async () => {

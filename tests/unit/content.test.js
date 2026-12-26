@@ -1,13 +1,14 @@
 // Testes do content script com jsdom (DOM no formato real de out/2026).
-// Rodar: npm test (dentro de tests/), que instala o jsdom.
+// Rodar: npm install (uma vez, pelo jsdom) e npm test, na raiz do projeto.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
 const path = require("path");
 const { JSDOM } = require("jsdom");
 
-const SRC = fs.readFileSync(path.join(__dirname, "..", "content.js"), "utf8");
-const ICONS_SRC = fs.readFileSync(path.join(__dirname, "..", "icons.js"), "utf8");
+const EXT = path.join(__dirname, "..", "..", "extension");
+const SRC = fs.readFileSync(path.join(EXT, "content", "content.js"), "utf8");
+const ICONS_SRC = fs.readFileSync(path.join(EXT, "icons", "icons.js"), "utf8");
 const windows = [];
 test.after(() => windows.forEach((w) => w.close()));
 

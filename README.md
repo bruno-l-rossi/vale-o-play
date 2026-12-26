@@ -9,7 +9,7 @@ Você bate o olho e já sabe se vale o play. É grátis, sem cadastro e sem conf
 1. [Baixe a extensão aqui](https://github.com/bruno-l-rossi/vale-o-play/archive/refs/heads/main.zip) e descompacte o arquivo.
 2. No Chrome, abra `chrome://extensions`.
 3. Ligue o **Modo do desenvolvedor**, no canto superior direito.
-4. Clique em **Carregar sem compactação** e escolha a pasta `vale-o-play-main`, que saiu do arquivo.
+4. Clique em **Carregar sem compactação** e escolha a pasta `extension`, que fica dentro da `vale-o-play-main`.
 5. Abra a Netflix ou a Disney+. As notas aparecem em poucos segundos.
 
 Não apague a pasta depois: o Chrome usa os arquivos dela.
@@ -50,12 +50,12 @@ As notas aparecem na página inicial, na busca, nos gêneros e na página de cad
 
 **Como atualizo?** Baixe de novo, troque os arquivos da pasta antiga pelos novos e clique em ↻ no card da extensão, em `chrome://extensions`. Depois recarregue a aba da Netflix ou da Disney+.
 
-**Meus dados ficam seguros?** A extensão não coleta nenhum dado seu. Ela só consulta informações dos títulos que estão na tela, como o nome e o ano. Veja a [política de privacidade](politica-privacidade.md).
+**Meus dados ficam seguros?** A extensão não coleta nenhum dado seu. Ela só consulta informações dos títulos que estão na tela, como o nome e o ano. Veja a [política de privacidade](docs/politica-privacidade.md).
 
 **Achei um problema.** [Conte aqui](https://github.com/bruno-l-rossi/vale-o-play/issues/new).
 
 ---
 
-Quer mexer no código? Veja os [detalhes técnicos](docs/DETALHES-TECNICOS.md).
+Quer mexer no código? Veja os [detalhes técnicos](docs/detalhes-tecnicos.md).
 
 Projeto independente, sem vínculo com Netflix, Disney+ ou Rotten Tomatoes. Usa a API do TMDB, mas não é endossado nem certificado por ele.

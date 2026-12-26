@@ -7,7 +7,7 @@
 //   M. Mapa gravado: título já resolvido antes -> endereço do RT guardado por
 //      90 dias; só renova a nota (índice do RT ou página). Cache de nota
 //      compartilhado entre Netflix e Disney+ (score:<endereço>).
-//   O. Correção manual (overrides.json no pacote + correções do popup/cartão).
+//   O. Correção manual (data/overrides.json no pacote + correções do popup/cartão).
 //   0. Netflix: id do card (/browse?jbv=ID) -> mapa do pacote (data/nf-map.json,
 //      ~24 mil títulos) ou Wikidata P1874 -> P1258.
 //      Disney+: entity-UUID -> mapa (data/dp-map.json) ou Wikidata P13902
@@ -54,7 +54,7 @@ const HOST_LIMITS = {
   "query-next.wikidata.org": 4,
   "query.wikidata.org": 4,
 };
-const OVERRIDES_FILE = "overrides.json";
+const OVERRIDES_FILE = "data/overrides.json";
 const NF_MAP_FILE = "data/nf-map.json";
 const DP_MAP_FILE = "data/dp-map.json";
 const PROTECTED_PREFIX = "vop:"; // chaves que a limpeza de cache não apaga
@@ -1169,7 +1169,7 @@ function rtResult(rt, match, year) {
 }
 
 // ---------------------------------------------------------------------------
-// Arquivos do pacote: overrides.json e mapas estáticos (data/*.json)
+// Arquivos do pacote em data/: mapas estáticos e overrides.json
 // ---------------------------------------------------------------------------
 
 const staticFiles = {};
@@ -1188,7 +1188,7 @@ function loadStatic(name) {
 }
 
 // ---------------------------------------------------------------------------
-// Correções manuais (overrides.json do pacote + as feitas no cartão da nota)
+// Correções manuais (data/overrides.json do pacote + as feitas no cartão da nota)
 // ---------------------------------------------------------------------------
 
 const OVR_KEY = "vop:ovr";

@@ -20,7 +20,7 @@ Nada mais da página é lido ou enviado: nem o seu perfil, nem o que você assis
 
 Pra achar a nota, a extensão envia só informações sobre os títulos visíveis na tela (nome, código do título, ano e tipo) pra estes serviços:
 
-1. **Wikidata** (query-next.wikidata.org e query.wikidata.org): a base de dados aberta da Wikipédia. Recebe o código do título na Netflix ou na Disney+, ou o IMDb id, e devolve o endereço da página no Rotten Tomatoes. Os títulos mais comuns já vêm num mapa dentro da própria extensão (arquivos em `data/`), e aí nem essa consulta acontece.
+1. **Wikidata** (query-next.wikidata.org e query.wikidata.org): a base de dados aberta da Wikipédia. Recebe o código do título na Netflix ou na Disney+, ou o IMDb id, e devolve o endereço da página no Rotten Tomatoes. Os títulos mais comuns já vêm num mapa dentro da própria extensão (arquivos em `extension/data/`), e aí nem essa consulta acontece.
 2. **Rotten Tomatoes** (rottentomatoes.com e o índice de busca dele, em algolia.net): a extensão busca o nome em inglês do título no índice do próprio Rotten Tomatoes e, quando precisa, abre a página dele pra ler as notas de críticos e audiência.
 3. **TMDB** (api.themoviedb.org): recebe o nome do título pra casar com a obra certa quando o código não basta, e devolve o nome em inglês, o ano e o IMDb id. Quando dois títulos têm o mesmo nome, a extensão pede ao TMDB em quais serviços de streaming cada um está no Brasil e compara, no seu navegador, com o serviço que você está usando (essa informação não sai do navegador).
 4. **Netflix** (netflix.com/title/código): a página pública do título, a mesma que qualquer pessoa abre sem login, pra saber se é filme ou série. A requisição vai sem os seus cookies.
