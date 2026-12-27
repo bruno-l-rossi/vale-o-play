@@ -51,7 +51,7 @@ Teto real: título que o RT não tem ou não avaliou vai continuar em B/C. A met
 - Shell do computador do Bruno via Cowork (device_bash): SEM rede pra rottentomatoes.com, query.wikidata.org, TMDB, Algolia (proxy 403). npm registry funciona. Testes offline rodam; tests/health.js e qualquer benchmark ao vivo NÃO rodam ali.
 - Onde rodar coisa com rede real: (a) GitHub Actions (workflow_dispatch), lembrando que hoje a checagem falha lá; (b) Terminal do Mac do Bruno, com ele colando 1 comando; (c) dentro da própria extensão no navegador (modo benchmark, F1.3). Preferir (c) pra medir, porque é o IP e o ambiente reais.
 - Deletar arquivo e git commit no folder conectado exigem device_request_delete_permission (git mexe em .lock). Pedir 1 vez no início da sessão de implementação.
-- Preferências do Bruno: responder em PT-BR, sem travessão, direto, AskUserQuestion pro que for ambíguo, apresentar plano e esperar OK antes de construir (skill vibe-coding). Entregáveis em OUTPUTS/vale-o-play/.
+- Preferências do Bruno: responder em PT-BR, sem travessão, direto, AskUserQuestion pro que for ambíguo, apresentar plano e esperar OK antes de construir (skill vibe-coding). Entregáveis em OUTPUTS/apps/vale-o-play/.
 - Este arquivo está na raiz do repo e não é rastreado. Decidir em F0.3 se entra no git (sugestão: sim, em docs/) e garantir que fica fora do zip da loja.
 </restricoes_de_ambiente>
 
@@ -201,7 +201,7 @@ D6 Ordem: recomendo F0 -> F1 -> F2 -> F3.1/F3.2 -> F4 -> resto de F3 -> F5. Se a
 
 <protocolo_de_retomada>
 1. Ler ABOUT ME/ (regra do Bruno) e este arquivo inteiro.
-2. `cd OUTPUTS/vale-o-play && git status && git log -3` e `npm install && npm test` (esperado: 83+ passando).
+2. `cd OUTPUTS/apps/vale-o-play && git status && git log -3` e `npm install && npm test` (esperado: 83+ passando).
 3. Conferir <progresso> abaixo e perguntar ao Bruno as decisões D ainda abertas da fase que vai começar (AskUserQuestion, no máx 4 por vez).
 4. Apresentar o recorte da sessão em linguagem de produto (o que ele vai ver de diferente) e esperar OK.
 5. Implementar em commits pequenos por item (mensagem "F2.1: ..."). Toda mudança de lógica de nota: teste novo + subir CACHE_VERSION + rodar benchmark (quando F1.3 existir) e anotar antes/depois aqui.
